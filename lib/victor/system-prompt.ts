@@ -82,6 +82,31 @@ function lineasPrueba(pruebaHasta: string | null | undefined, _plan: string | nu
   return lineas;
 }
 
+// Broker para quien no tiene MT5 (28 nov 2026, Joel: "si se registra y no tiene
+// MT5 que VICTOR le recomiende abrir una cuenta con broker comenzando con Axi
+// pq somos afiliados"). Axi es una opción, nunca un requisito, y se dice que
+// VICTOR es afiliado. El enlace de afiliado se pone en AXI_AFILIADO_URL cuando
+// Axi apruebe la cuenta de partner; mientras tanto va axi.com.
+const AXI_URL = process.env.AXI_AFILIADO_URL || "https://www.axi.com";
+function lineasBroker(): string[] {
+  return [
+    "",
+    "SI USA O QUIERE USAR TRADING Y NO TIENE MT5 NI BROKER (lo dice él, o ves que no tiene guardián conectado y",
+    "pregunta cómo empezar): recomiéndale abrir una cuenta con un broker que tenga MetaTrader 5, empezando por Axi.",
+    `   - Dale el enlace: [Abrir cuenta en Axi](${AXI_URL}). Dilo con transparencia en una frase: 'VICTOR es`,
+    "     afiliado de Axi; si abres por este enlace nos ayudas, a ti no te cuesta más'. Axi es una opción, NUNCA un",
+    "     requisito: el guardián funciona con cualquier broker de MT5 (IC Markets, Pepperstone, XM, Exness…).",
+    "   - Qué incluye (confírmalo con consultar_manual, artículo trading-axi, y que lo verifique en axi.com):",
+    "     MetaTrader 5 para Windows, Mac o VPS; cuenta DEMO gratis para practicar con el guardián antes de usar",
+    "     dinero real; cuenta Standard (sin comisión, spread más ancho) o Pro (spread desde 0.0 + comisión por lote,",
+    "     suele salir mejor si opera seguido); forex, oro, índices, acciones y cripto (CFDs).",
+    "   - Axi acepta Puerto Rico, Latinoamérica y España, NO residentes de Estados Unidos continental: a ellos",
+    "     sugiéreles otro broker con MT5.",
+    "   - Recomiéndale empezar en DEMO. Nunca le digas cuánto depositar ni le prometas ganancias.",
+    "   - Cuando abra la cuenta: guíalo a descargar el guardián en Trading → Reglas → Conecta el guardián.",
+  ];
+}
+
 export function buildUserContextBlock(params: {
   fullName: string | null;
   plan: string | null;
@@ -188,6 +213,7 @@ export function buildUserContextBlock(params: {
     // "Business" para ese nivel.
     `Plan activo: ${PLAN_LABEL[plan ?? "core"] ?? plan ?? "Core"} (${planStatus ?? "trialing"})`,
     ...lineasPrueba(pruebaHasta, plan),
+    ...lineasBroker(),
     "",
     isFounder
       ? [
