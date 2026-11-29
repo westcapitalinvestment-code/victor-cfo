@@ -144,6 +144,19 @@ const CONECTORES_BUSQUEDA = new Set([
   "de", "del", "la", "el", "los", "las", "un", "una", "unos", "unas",
   "con", "por", "para", "en", "y", "o", "a", "al",
 ]);
+// Si entre varias categorías parecidas hay UNA cuyo nombre es exactamente
+// el que se pidió (sin importar mayúsculas/acentos), esa gana. Bug real 29
+// nov 2026: "Nómina" chocaba con "Nómina (externa) - ..." por el ilike
+// %Nómina% y VICTOR no podía categorizar nada como "Nómina" a secas.
+function normCategoria(t: string): string {
+  return t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\s+/g, " ").trim();
+}
+function preferirExacta<T extends { nombre: string }>(lista: T[], buscado: string): T[] {
+  if (lista.length <= 1) return lista;
+  const b = normCategoria(buscado);
+  const exactas = lista.filter((c) => normCategoria(c.nombre) === b);
+  return exactas.length === 1 ? exactas : lista;
+}
 function palabrasClave(descripcion: string): string[] {
   return Array.from(
     new Set(
@@ -1962,6 +1975,8 @@ async function categorizarUna(
       });
     }
   }
+
+  categorias = preferirExacta(categorias, nombreCategoria);
 
   if (categorias.length === 0) {
     return { ok: false, message: `No encontré ninguna categoría parecida a "${nombreCategoria}". Pregúntale al usuario cuál de las categorías existentes aplica.` };
@@ -4176,13 +4191,14 @@ export async function executeVictorTool(
       const nombreCategoria = String(input.nombre_categoria ?? "").trim();
       if (!nombreCategoria) return { ok: false, message: "Falta el nombre de la categoría para el reporte." };
 
-      const { data: categorias, error: catError } = await supabase
+      const { data: categoriasRaw, error: catError } = await supabase
         .from("hacienda_categories")
         .select("id, nombre")
         .eq("activo", true)
         .ilike("nombre", `%${nombreCategoria}%`);
 
       if (catError) return { ok: false, message: `No se pudo buscar la categoría: ${catError.message}` };
+      const categorias = preferirExacta(categoriasRaw ?? [], nombreCategoria);
       if (!categorias || categorias.length === 0) {
         return {
           ok: true,
