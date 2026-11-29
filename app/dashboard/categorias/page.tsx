@@ -1,7 +1,8 @@
 import { createClient } from "@/lib/supabase/server";
 import { redirect } from "next/navigation";
 import Link from "next/link";
-import CategoriasList, { type CategoriaFila } from "./categorias-list";
+import { createAdminClient } from "@/lib/supabase/admin";
+import CategoriasList, { type CategoriaFila, type CategoriaOculta } from "./categorias-list";
 
 // Gestión de categorías (10 sept 2026, pedido de Joel al usar el nuevo
 // Estado de Resultados: "hay una que dice Telefonica y otra Telefonia y
@@ -56,6 +57,20 @@ export default async function CategoriasPage() {
 
   const totalPersonales = filas.filter((f) => f.esPropia).length;
 
+  // Globales que este usuario eliminó (ocultó). RLS ya no deja leer su nombre
+  // con la sesión del usuario, así que el nombre se lee con admin — solo
+  // catálogo global (owner_id null), que no es dato privado de nadie.
+  const { data: ocultasIds } = await supabase.from("categorias_ocultas").select("category_id").eq("owner_id", user.id);
+  let ocultas: CategoriaOculta[] = [];
+  if (ocultasIds && ocultasIds.length > 0) {
+    const { data: nombres } = await createAdminClient()
+      .from("hacienda_categories")
+      .select("id, nombre")
+      .is("owner_id", null)
+      .in("id", ocultasIds.map((o) => o.category_id));
+    ocultas = (nombres ?? []).map((n) => ({ id: n.id, nombre: n.nombre })).sort((a, b) => a.nombre.localeCompare(b.nombre, "es"));
+  }
+
   return (
     <div className="vc-shell">
       <div className="mb-3 flex items-center justify-between">
@@ -71,14 +86,14 @@ export default async function CategoriasPage() {
       </div>
 
       <p className="mb-3 text-xs text-muted">
-        Fusiona dos categorías que en realidad son la misma cosa (ej. &quot;Telefonica&quot; y &quot;Telefonia&quot;) — mueve todas sus
-        transacciones y actualiza el motor de auto-categorización para que no se repita el duplicado. Las categorías del catálogo
-        global (compartidas) no se pueden renombrar ni eliminar, solo fusionar lo tuyo hacia otra.
+        Deja solo las categorías que usas. <b>Eliminar</b> quita una de tu lista (y de las opciones de VICTOR); si es del catálogo
+        global la puedes recuperar abajo. <b>Fusionar</b> mueve todas las transacciones de una categoría a otra — úsalo primero si la
+        que quieres eliminar ya tiene transacciones.
       </p>
 
       {txError && <p className="mb-3 text-xs text-amb">⚠ No se pudo contar transacciones por categoría ({txError.message}).</p>}
 
-      <CategoriasList categorias={filas} />
+      <CategoriasList categorias={filas} ocultas={ocultas} />
     </div>
   );
 }

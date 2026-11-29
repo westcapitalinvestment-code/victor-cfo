@@ -11,12 +11,14 @@ export type CategoriaFila = {
   conteo: number;
 };
 
+export type CategoriaOculta = { id: number; nombre: string };
+
 // Lista de categorías con fusionar/renombrar/eliminar (10 sept 2026, pedido
 // de Joel: "hay una que dice Telefonica y otra Telefonia y ambas tienen
 // gastos y debe ser la misma"). Ver /api/categorias/fusionar/route.ts para
 // el porqué de cada guardarraíl (por qué global nunca se borra, por qué
 // también se tocan los merchant_patterns, etc.) — aquí solo vive la UI.
-export default function CategoriasList({ categorias }: { categorias: CategoriaFila[] }) {
+export default function CategoriasList({ categorias, ocultas = [] }: { categorias: CategoriaFila[]; ocultas?: CategoriaOculta[] }) {
   const router = useRouter();
   const [fusionando, setFusionando] = useState<number | null>(null);
   const [destinoElegido, setDestinoElegido] = useState<Record<number, string>>({});
@@ -86,8 +88,11 @@ export default function CategoriasList({ categorias }: { categorias: CategoriaFi
     router.refresh();
   }
 
-  async function eliminar(id: number, nombre: string) {
-    if (!window.confirm(`¿Eliminar "${nombre}"? Solo funciona si no tiene transacciones.`)) return;
+  async function eliminar(id: number, nombre: string, esPropia: boolean) {
+    const texto = esPropia
+      ? `¿Eliminar "${nombre}"? Solo funciona si no tiene transacciones.`
+      : `¿Quitar "${nombre}" de tu lista? Es del catálogo global: no la vas a ver más ni VICTOR la va a usar, pero la puedes recuperar cuando quieras.`;
+    if (!window.confirm(texto)) return;
     setCargando(id);
     limpiarMensajes(id);
     const res = await fetch(`/api/categorias/${id}`, { method: "DELETE" });
@@ -100,7 +105,15 @@ export default function CategoriasList({ categorias }: { categorias: CategoriaFi
     router.refresh();
   }
 
+  async function restaurar(id: number) {
+    setCargando(id);
+    const res = await fetch(`/api/categorias/${id}`, { method: "POST" });
+    setCargando(null);
+    if (res.ok) router.refresh();
+  }
+
   return (
+    <>
     <div className="vc-card !p-0">
       <ul className="flex flex-col">
         {porNombre.map((c) => (
@@ -148,16 +161,14 @@ export default function CategoriasList({ categorias }: { categorias: CategoriaFi
                 >
                   Fusionar
                 </button>
-                {c.esPropia && (
-                  <button
-                    type="button"
-                    className="font-medium text-muted hover:text-red disabled:opacity-40"
-                    disabled={cargando === c.id}
-                    onClick={() => eliminar(c.id, c.nombre)}
-                  >
-                    Eliminar
-                  </button>
-                )}
+                <button
+                  type="button"
+                  className="font-medium text-muted hover:text-red disabled:opacity-40"
+                  disabled={cargando === c.id}
+                  onClick={() => eliminar(c.id, c.nombre, c.esPropia)}
+                >
+                  Eliminar
+                </button>
               </div>
             </div>
 
@@ -216,5 +227,27 @@ export default function CategoriasList({ categorias }: { categorias: CategoriaFi
         ))}
       </ul>
     </div>
+
+    {ocultas.length > 0 && (
+      <div className="vc-card mt-3">
+        <p className="mb-2 text-xs font-medium text-muted">Eliminadas del catálogo global ({ocultas.length})</p>
+        <ul className="flex flex-col gap-1.5">
+          {ocultas.map((o) => (
+            <li key={o.id} className="flex items-center justify-between gap-2 text-sm">
+              <span className="text-muted">{o.nombre}</span>
+              <button
+                type="button"
+                className="text-xs font-medium text-muted hover:text-teal disabled:opacity-40"
+                disabled={cargando === o.id}
+                onClick={() => restaurar(o.id)}
+              >
+                {cargando === o.id ? "..." : "Recuperar"}
+              </button>
+            </li>
+          ))}
+        </ul>
+      </div>
+    )}
+    </>
   );
 }
