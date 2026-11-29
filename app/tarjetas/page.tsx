@@ -27,10 +27,17 @@ const INTERESES: { v: number; t: string }[] = [
 ];
 const SUSCRIPCIONES = ["0 a 2", "3 a 5", "6 o más", "Ni idea"];
 
-// Anuncios que hablan de cobros/suscripciones olvidadas ("intriga" y
-// "olvidados"): la página abre por ahí, sin fricción, en vez de por la deuda.
+// Anuncios que hablan de cobros/suscripciones olvidadas ("intriga", "olvidados"
+// y el reel de "$38 al mes"): la página abre por las suscripciones, sin fricción.
+// 28 nov 2026 (pedido de Joel): después pregunta con qué las paga y, solo si es
+// con tarjeta de crédito y tiene balance, sigue con las preguntas de la deuda.
 // ?v=cobros fuerza el modo para pruebas.
-const ANUNCIOS_COBROS = ["52632311582245", "52632321552845"];
+const ANUNCIOS_COBROS = ["52632311582245", "52632321552845", "52632319971445"];
+const MEDIOS: { v: "credito" | "debito" | "mixto"; t: string }[] = [
+  { v: "credito", t: "Tarjeta de crédito" },
+  { v: "debito", t: "Tarjeta de débito o cuenta de banco" },
+  { v: "mixto", t: "Un poco de todo" },
+];
 const SUMAS: { v: number; t: string }[] = [
   { v: 25, t: "Menos de $25" },
   { v: 50, t: "$25 a $75" },
@@ -77,6 +84,19 @@ export default function Tarjetas() {
   const [utm, setUtm] = useState("");
   const [cobros, setCobros] = useState(false);
   const [suma, setSuma] = useState(0);
+  const [hist, setHist] = useState<number[]>([]);
+
+  // Navegación con historial: "Atrás" vuelve a la pregunta anterior real.
+  function ir(p: number) {
+    setHist((h) => [...h, paso]);
+    setPaso(p);
+  }
+  function atras() {
+    const h = [...hist];
+    const p = h.pop();
+    setHist(h);
+    if (p !== undefined) setPaso(p);
+  }
 
   useEffect(() => {
     marcarEmbudo("vista_tarjetas");
@@ -94,7 +114,7 @@ export default function Tarjetas() {
 
   function verResultado(esNegocio: boolean) {
     setNegocio(esNegocio);
-    setPaso(cobros ? 13 : 5);
+    ir(cobros ? 13 : 5);
     marcarEmbudo("tarjetas_resultado");
     window.scrollTo({ top: 0 });
   }
@@ -117,7 +137,7 @@ export default function Tarjetas() {
             <span className="font-bold tracking-wide">VICTOR</span>
           </span>
           {!cobros && paso < 5 && <span className="text-xs text-[#7D8A96]">{paso + 1} de 5</span>}
-          {cobros && paso < 13 && <span className="text-xs text-[#7D8A96]">{paso === 0 ? 1 : paso - 9} de 3</span>}
+          {cobros && paso !== 13 && <span className="text-xs text-[#7D8A96]">Pregunta {hist.length + 1}</span>}
         </header>
 
         {cobros && paso === 0 && (
@@ -129,7 +149,7 @@ export default function Tarjetas() {
             </p>
             <div className="grid grid-cols-2 gap-3">
               {SUSCRIPCIONES.map((t) => (
-                <button key={t} className={opcion(false)} onClick={() => setPaso(11)}>
+                <button key={t} className={opcion(false)} onClick={() => ir(11)}>
                   {t}
                 </button>
               ))}
@@ -148,13 +168,75 @@ export default function Tarjetas() {
                   className={opcion(false)}
                   onClick={() => {
                     setSuma(o.v);
-                    setPaso(12);
+                    ir(14);
                   }}
                 >
                   {o.t}
                 </button>
               ))}
             </div>
+          </section>
+        )}
+
+        {cobros && paso === 14 && (
+          <section>
+            <h1 className="mb-2 text-3xl font-bold leading-tight">¿Con qué las pagas?</h1>
+            <p className="mb-6 text-[#C9D2DA]">Donde te llega el cobro cada mes.</p>
+            <div className="flex flex-col gap-3">
+              {MEDIOS.map((o) => (
+                <button key={o.v} className={opcion(false)} onClick={() => ir(o.v === "debito" ? 12 : 15)}>
+                  {o.t}
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {cobros && paso === 15 && (
+          <section>
+            <h1 className="mb-2 text-3xl font-bold leading-tight">¿Y cuánto debes en tus tarjetas de crédito?</h1>
+            <p className="mb-6 text-[#C9D2DA]">Más o menos. Con esto te digo en qué fecha sales.</p>
+            <div className="grid grid-cols-2 gap-3">
+              {DEUDAS.map((d) => (
+                <button
+                  key={d}
+                  className={opcion(deuda === d && !otraDeuda)}
+                  onClick={() => {
+                    setDeuda(d);
+                    setOtraDeuda("");
+                    ir(1);
+                  }}
+                >
+                  {d === 20000 ? "$20,000+" : usd(d)}
+                </button>
+              ))}
+              <input
+                className={campo}
+                inputMode="numeric"
+                placeholder="Otro $"
+                value={otraDeuda}
+                onChange={(e) => {
+                  const v = e.target.value.replace(/[^0-9]/g, "");
+                  setOtraDeuda(v);
+                  setDeuda(Number(v) || 0);
+                }}
+              />
+              <button
+                className={`${opcion(false)} col-span-2`}
+                onClick={() => {
+                  setDeuda(0);
+                  setPago(null);
+                  ir(12);
+                }}
+              >
+                Nada, la pago completa cada mes
+              </button>
+            </div>
+            {otraDeuda && (
+              <button className={`${verde} mt-5`} disabled={deuda <= 0} onClick={() => ir(1)}>
+                Siguiente →
+              </button>
+            )}
           </section>
         )}
 
@@ -190,6 +272,22 @@ export default function Tarjetas() {
               Lo que se te olvidó no aparece en tu cuenta mental: aparece en el estado de cuenta.
             </p>
 
+            {res && (
+              <div className="mt-6 rounded-2xl border border-[#FF3D5A]/30 bg-[#FF3D5A]/5 p-5">
+                <p className="text-xs font-bold uppercase tracking-[0.2em] text-[#FF3D5A]">Y tu tarjeta, pagando como pagas hoy</p>
+                {res.meses === null ? (
+                  <p className="mt-2 text-lg text-[#C9D2DA]">
+                    <b className="text-[#F2F5F7]">Así no sales nunca:</b> lo que pagas no alcanza ni para los intereses.
+                  </p>
+                ) : (
+                  <p className="mt-2 text-lg text-[#C9D2DA]">
+                    Sales en <b className="text-[#F2F5F7]">{fechaEn(res.meses)}</b> y le regalas{" "}
+                    <b className="text-[#F2F5F7]">{usd(res.intereses)}</b> al banco en intereses.
+                  </p>
+                )}
+              </div>
+            )}
+
             <div className="mt-8 rounded-2xl border border-white/10 bg-[#0E131A] p-5">
               <p className="text-xl font-bold">Caso real</p>
               <p className="mt-2 text-[15px] text-[#C9D2DA]">
@@ -202,11 +300,11 @@ export default function Tarjetas() {
               <Link href={registro} onClick={() => marcarEmbudo("clic_tarjetas_registro")} className={verde}>
                 Ver qué me están cobrando →
               </Link>
-              <p className="mt-3 text-sm text-[#7D8A96]">7 días gratis · sin tarjeta · cancela cuando quieras</p>
+              <p className="mt-3 text-sm text-[#7D8A96]">Prueba 7 días · sin tarjeta · cancelas cuando quieras</p>
             </div>
 
             <p className="mt-10 text-xs leading-relaxed text-[#5B6874]">
-              Estimado con los datos que diste. VICTOR no es asesoría financiera.
+              Estimado con los datos que diste{res ? "; el resultado real de tu tarjeta depende de tu banco" : ""}. VICTOR no es asesoría financiera.
             </p>
           </section>
         )}
@@ -224,7 +322,7 @@ export default function Tarjetas() {
                   onClick={() => {
                     setDeuda(d);
                     setOtraDeuda("");
-                    setPaso(1);
+                    ir(1);
                   }}
                 >
                   {d === 20000 ? "$20,000+" : usd(d)}
@@ -243,7 +341,7 @@ export default function Tarjetas() {
               />
             </div>
             {otraDeuda && (
-              <button className={`${verde} mt-5`} disabled={deuda <= 0} onClick={() => setPaso(1)}>
+              <button className={`${verde} mt-5`} disabled={deuda <= 0} onClick={() => ir(1)}>
                 Siguiente →
               </button>
             )}
@@ -261,7 +359,7 @@ export default function Tarjetas() {
                   onClick={() => {
                     setPago(o.v);
                     setOtroPago("");
-                    setPaso(2);
+                    ir(2);
                   }}
                 >
                   {o.t}
@@ -280,7 +378,7 @@ export default function Tarjetas() {
               />
             </div>
             {otroPago && (
-              <button className={`${verde} mt-5`} disabled={!pago} onClick={() => setPaso(2)}>
+              <button className={`${verde} mt-5`} disabled={!pago} onClick={() => ir(2)}>
                 Siguiente →
               </button>
             )}
@@ -298,7 +396,7 @@ export default function Tarjetas() {
                   className={opcion(false)}
                   onClick={() => {
                     setApr(o.v);
-                    setPaso(3);
+                    ir(cobros ? 12 : 3);
                   }}
                 >
                   {o.t}
@@ -314,7 +412,7 @@ export default function Tarjetas() {
             <p className="mb-6 text-[#C9D2DA]">Streaming, apps, membresías, servicios…</p>
             <div className="grid grid-cols-2 gap-3">
               {SUSCRIPCIONES.map((t) => (
-                <button key={t} className={opcion(false)} onClick={() => setPaso(4)}>
+                <button key={t} className={opcion(false)} onClick={() => ir(4)}>
                   {t}
                 </button>
               ))}
@@ -374,7 +472,7 @@ export default function Tarjetas() {
               <Link href={registro} onClick={() => marcarEmbudo("clic_tarjetas_registro")} className={verde}>
                 Ver mi camino más corto →
               </Link>
-              <p className="mt-3 text-sm text-[#7D8A96]">7 días gratis · sin tarjeta · cancela cuando quieras</p>
+              <p className="mt-3 text-sm text-[#7D8A96]">Prueba 7 días · sin tarjeta · cancelas cuando quieras</p>
             </div>
 
             <p className="mt-10 text-xs leading-relaxed text-[#5B6874]">
@@ -383,8 +481,8 @@ export default function Tarjetas() {
           </section>
         )}
 
-        {((paso > 0 && paso < 5) || paso === 11 || paso === 12) && (
-          <button className="mt-8 text-sm text-[#7D8A96] underline" onClick={() => setPaso(paso === 11 ? 0 : paso - 1)}>
+        {hist.length > 0 && paso !== 5 && paso !== 13 && (
+          <button className="mt-8 text-sm text-[#7D8A96] underline" onClick={atras}>
             ← Atrás
           </button>
         )}
