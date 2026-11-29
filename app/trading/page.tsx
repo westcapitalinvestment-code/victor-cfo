@@ -52,7 +52,7 @@ function MockPanel() {
   const velas: [number, number, number, number][] = [
     [118, 104, 100, 122], [104, 110, 98, 114], [110, 96, 92, 113], [96, 100, 90, 104], [100, 86, 82, 103],
     [86, 92, 80, 95], [92, 78, 74, 94], [78, 84, 72, 88], [84, 70, 66, 87], [70, 74, 64, 78],
-    [74, 62, 58, 77], [62, 66, 56, 70], [66, 54, 50, 68],
+    [74, 62, 58, 77],
   ];
   return (
     <div>
@@ -88,7 +88,8 @@ function MockPanel() {
           })}
           {/* entrada con su P/L */}
           <line x1="0" x2="380" y1="86" y2="86" stroke="#4A90E2" strokeWidth="1" strokeDasharray="2 3" />
-          <text x="300" y="82" fill="#4A90E2" fontSize="10" fontWeight="700">{"<< entrada +$12.40"}</text>
+          <rect x="244" y="72" width="108" height="14" rx="3" fill="#0A0E13" />
+          <text x="350" y="83" fill="#4A90E2" fontSize="10" fontWeight="700" textAnchor="end">{"<< entrada +$12.40"}</text>
           <rect x="358" y="76" width="14" height="12" rx="2" fill="#3A2226" />
           <text x="365" y="85" fill="#FF3D5A" fontSize="9" fontWeight="700" textAnchor="middle">X</text>
           {/* línea de Stop Loss que se arrastra */}
