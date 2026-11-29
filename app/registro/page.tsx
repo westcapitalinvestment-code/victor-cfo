@@ -7,7 +7,7 @@ import { marcarEmbudo } from "@/lib/embudo";
 import { createClient } from "@/lib/supabase/client";
 import { esCicloValido, type Ciclo } from "@/lib/stripe";
 import { fbqTrack } from "@/lib/fbpixel";
-import { leerCookieTradingCliente, marcarCookieTradingCliente, PRECIO_CORE_TRADING } from "@/lib/trading-plan";
+import { borrarCookieTradingCliente, leerCookieTradingCliente, marcarCookieTradingCliente, PRECIO_CORE_TRADING } from "@/lib/trading-plan";
 
 // Registro real — esto es lo que faltaba para que el landing page
 // (victorcfo.com) pueda mandar gente nueva a crear cuenta de verdad.
@@ -169,6 +169,7 @@ function RegistroForm() {
   const [cookieLeida, setCookieLeida] = useState(false);
   useEffect(() => {
     if (searchParams.get("trading") === "1") marcarCookieTradingCliente();
+    if (searchParams.get("trading") === "0") borrarCookieTradingCliente();
     const t = leerCookieTradingCliente();
     setEsTrading(t);
     setCookieLeida(true);

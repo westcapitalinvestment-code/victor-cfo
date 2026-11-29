@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { marcarEmbudo } from "@/lib/embudo";
+import { borrarCookieTradingCliente } from "@/lib/trading-plan";
 
 // Embudo de tarjetas (24 nov 2026, pedido de Joel). Anuncios de intriga
 // ("¿Cuándo sales de tus tarjetas?", "Cancelaste esa suscripción… ¿seguro?").
@@ -100,6 +101,8 @@ export default function Tarjetas() {
 
   useEffect(() => {
     marcarEmbudo("vista_tarjetas");
+    // Embudo de tarjetas: registro normal (prueba sin precio), aunque antes haya visto /trading.
+    borrarCookieTradingCliente();
     const q = new URLSearchParams(window.location.search);
     const p = new URLSearchParams();
     q.forEach((v, k) => {
@@ -110,7 +113,7 @@ export default function Tarjetas() {
   }, []);
 
   const res = useMemo(() => (deuda > 0 && pago !== null ? proyectar(deuda, pago, apr) : null), [deuda, pago, apr]);
-  const registro = `/registro?plan=${negocio ? "pro" : "core"}&ciclo=mensual${utm ? `&${utm}` : ""}`; // Core también prueba en Pro (checkout)
+  const registro = `/registro?plan=${negocio ? "pro" : "core"}&ciclo=mensual&trading=0${utm ? `&${utm}` : ""}`; // Core también prueba en Pro (checkout)
 
   function verResultado(esNegocio: boolean) {
     setNegocio(esNegocio);

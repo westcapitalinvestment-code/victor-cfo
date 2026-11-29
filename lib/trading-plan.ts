@@ -24,6 +24,13 @@ export function leerCookieTradingCliente(): boolean {
   return document.cookie.split("; ").some((c) => c === `${COOKIE_TRADING}=1`);
 }
 
+// Quien llega por otro embudo (p. ej. /tarjetas) no debe ver ni pagar Core + Trading
+// solo porque antes visitó /trading en ese navegador (28 nov 2026).
+export function borrarCookieTradingCliente(): void {
+  if (typeof document === "undefined") return;
+  document.cookie = `${COOKIE_TRADING}=; Max-Age=0; Path=/; SameSite=Lax`;
+}
+
 export function marcarCookieTradingCliente(): void {
   if (typeof document === "undefined") return;
   const seguro = typeof location !== "undefined" && location.protocol === "https:" ? "; Secure" : "";
