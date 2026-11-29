@@ -20,6 +20,8 @@ export default function GestionarPlan({
   firmaLiberadoNombre = null,
   tienePlanPropio = false,
   esGratis = false,
+  pruebaHasta = null,
+  recomendado = null,
 }: {
   pagadoPorFirma?: string | null;
   // Si la firma lo liberó (6 oct 2026): hasta cuándo conserva Business para
@@ -30,6 +32,11 @@ export default function GestionarPlan({
   // Plan gratis (22 oct 2026): no hay suscripción ni portal de Stripe que
   // abrir; en su lugar se le lleva a escoger entre Core, Pro y Business.
   esGratis?: boolean;
+  // Prueba de 7 días sin tarjeta (28 nov 2026, Joel: "si desea continuar que vaya
+  // a gestionar el plan y comience ya pagando"): días que le quedan y el plan que
+  // le conviene según lo que ha usado (lib/plan-recomendado).
+  pruebaHasta?: string | null;
+  recomendado?: { plan: "core" | "pro" | "proplus"; trading: boolean; razon: string } | null;
 }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -130,9 +137,42 @@ export default function GestionarPlan({
     setDescargandoCertificado(false);
   }
 
+  const diasPrueba = pruebaHasta ? Math.ceil((new Date(pruebaHasta).getTime() - Date.now()) / 86_400_000) : 0;
+  const NOMBRE_PLAN = { core: "Core", pro: "Pro", proplus: "Business" } as const;
+
   return (
     <div className="vc-card mb-4">
       <p className="mb-2 text-sm font-medium">Facturación</p>
+
+      {diasPrueba > 0 && (
+        <div className="mb-3 rounded-lg border border-teal bg-teal/[.06] px-3 py-3 text-sm text-text">
+          <p className="font-medium">
+            Estás en tu prueba gratis: te {diasPrueba === 1 ? "queda 1 día" : `quedan ${diasPrueba} días`}.
+          </p>
+          <p className="mt-1 text-xs text-muted">
+            ¿Te gustó? Actívalo ya y sigues sin interrupciones. Se te cobra desde hoy y quita el límite diario de la prueba.
+          </p>
+          {recomendado && (
+            <p className="mt-2 text-xs">
+              <b>Te recomendamos {NOMBRE_PLAN[recomendado.plan]}{recomendado.plan === "core" && recomendado.trading ? " + Trading" : ""}.</b>{" "}
+              {recomendado.razon}
+            </p>
+          )}
+          <div className="mt-3 flex flex-wrap gap-2">
+            {(["core", "pro", "proplus"] as const).map((pl) => (
+              <a
+                key={pl}
+                href={`/api/stripe/activar-ya?plan=${pl}`}
+                className={`flex-1 rounded-lg border p-2 text-center text-sm font-medium ${
+                  recomendado?.plan === pl ? "border-teal bg-teal text-white" : "border-border text-muted"
+                }`}
+              >
+                Activar {NOMBRE_PLAN[pl]}
+              </a>
+            ))}
+          </div>
+        </div>
+      )}
 
       {pagadoPorFirma ? (
         <>

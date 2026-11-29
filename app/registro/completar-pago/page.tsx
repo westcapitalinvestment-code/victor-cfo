@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { esPlanValido, esCicloValido, type PlanId, type Ciclo } from "@/lib/stripe";
-import { leerCookieTradingCliente, PRECIO_CORE_TRADING } from "@/lib/trading-plan";
+import { leerCookieTradingCliente, marcarCookieTradingCliente, PRECIO_CORE_TRADING } from "@/lib/trading-plan";
 
 // Página de respaldo del gate de pago. Un usuario cae aquí en 3 casos:
 // (1) el checkout automático de /registro falló (ej. Price ID mal
@@ -56,6 +56,26 @@ function CompletarPagoForm() {
   // Core + Trading (19 nov 2026): si llegó desde /trading, Core se muestra con Trading.
   const [esTrading, setEsTrading] = useState(false);
   useEffect(() => setEsTrading(leerCookieTradingCliente()), []);
+  // Prueba vencida (28 nov 2026, Joel): si lo cancelado fue su prueba de 7 días,
+  // se le dice claro que terminó (sin cobro), y se le preselecciona el plan que
+  // le conviene según lo que usó (lib/plan-recomendado).
+  const [rec, setRec] = useState<{ plan: PlanId; trading: boolean; razon: string; pruebaVencida: boolean } | null>(null);
+  useEffect(() => {
+    if (auto) return;
+    fetch("/api/plan-recomendado")
+      .then((r) => (r.ok ? r.json() : null))
+      .then((j) => {
+        if (!j || !esPlanValido(j.plan)) return;
+        setRec(j);
+        if (!esPlanValido(planQuery)) setPlan(j.plan);
+        if (j.trading && j.plan === "core") {
+          marcarCookieTradingCliente();
+          setEsTrading(true);
+        }
+      })
+      .catch(() => {});
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [auto]);
   const planes = PLANES.map((p) =>
     p.id === "core" && esTrading
       ? { ...p, nombre: "VICTOR Core + Trading", precioMensual: `$${PRECIO_CORE_TRADING.mensual}/mes`, precioAnual: `$${PRECIO_CORE_TRADING.anual}/año` }
@@ -131,10 +151,26 @@ function CompletarPagoForm() {
         </div>
 
         <div className="vc-card flex flex-col gap-3">
-          <h1 className="mb-1 text-base font-medium">Completa tu pago para entrar</h1>
-          <p className="mb-1 text-sm text-muted">
-            Tu cuenta ya existe — solo falta activar tu plan para desbloquear el dashboard.
-          </p>
+          {rec?.pruebaVencida ? (
+            <>
+              <h1 className="mb-1 text-base font-medium">Tu prueba de 7 días terminó</h1>
+              <p className="mb-1 text-sm text-muted">
+                No se te cobró nada y tus datos siguen aquí. Para seguir con VICTOR, activa tu plan.
+              </p>
+            </>
+          ) : (
+            <>
+              <h1 className="mb-1 text-base font-medium">Completa tu pago para entrar</h1>
+              <p className="mb-1 text-sm text-muted">
+                Tu cuenta ya existe — solo falta activar tu plan para desbloquear el dashboard.
+              </p>
+            </>
+          )}
+          {rec && (
+            <p className="rounded-lg border border-teal bg-teal/[.06] px-3 py-2 text-sm text-text">
+              <b>Te recomendamos {planes.find((p) => p.id === rec.plan)?.nombre ?? "VICTOR"}.</b> {rec.razon}
+            </p>
+          )}
 
           <div className="flex flex-col gap-2">
             {planes.map((p) => (
@@ -153,6 +189,7 @@ function CompletarPagoForm() {
               >
                 <p className="font-medium text-text">
                   {p.nombre} {!p.disponible && <span className="text-sm text-muted">(Próximamente)</span>}
+                  {rec?.plan === p.id && <span className="ml-1 rounded-full bg-teal/15 px-2 py-0.5 text-xs text-teal">Recomendado</span>}
                 </p>
                 <p className="text-sm text-muted">{ciclo === "mensual" ? p.precioMensual : p.precioAnual}</p>
               </button>
@@ -179,7 +216,7 @@ function CompletarPagoForm() {
           {error && <p className="text-sm text-red">{error}</p>}
 
           <button type="button" onClick={() => pagar()} className="vc-btn-primary mt-2" disabled={loading}>
-            {loading ? "Conectando con Stripe..." : "Continuar al pago"}
+            {loading ? "Conectando con Stripe..." : rec?.pruebaVencida ? `Activar ${planes.find((p) => p.id === plan)?.nombre ?? "mi plan"}` : "Continuar al pago"}
           </button>
           <button type="button" onClick={cerrarSesion} className="text-center text-sm text-muted">
             Prefiero salir por ahora

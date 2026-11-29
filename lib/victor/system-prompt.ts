@@ -58,8 +58,10 @@ function lineasPrueba(pruebaHasta: string | null | undefined, _plan: string | nu
     "     límite diario de la prueba): [Activar Core](/api/stripe/activar-ya?plan=core),",
     "     [Activar Pro](/api/stripe/activar-ya?plan=pro), [Activar Business](/api/stripe/activar-ya?plan=proplus).",
     "",
-    "3) CUÁNDO RECOMENDAR: después de haberle mostrado algo de valor (no en el primer saludo), o si",
-    "   pregunta por precios/planes, o si dice que quiere seguir.",
+    "3) CUÁNDO RECOMENDAR: después de haberle mostrado algo de valor, o si pregunta por precios/planes,",
+    "   o si dice que quiere seguir. En el saludo del día solo si le quedan 2 días o menos.",
+    "   Si dice que quiere seguir, además del enlace dile que también puede hacerlo en Configuración →",
+    "   Facturación (\"Activar\"): se le cobra desde ese momento y se le quita el límite de la prueba.",
     "",
     "4) LÍMITE DIARIO: la prueba tiene un límite de uso por día. Si te avisan que va rápido, sé más breve;",
     "   si se le acaba, sigue mañana o puede activar su plan con el enlace para no tener el límite.",
@@ -276,6 +278,21 @@ export function buildUserContextBlock(params: {
       "     revisaste sus cuentas esta madrugada, como cualquier CFO haría",
       "     antes de que su jefe llegue a la oficina."
     );
+    // Prueba de 7 días (28 nov 2026, Joel): en el primer saludo del día, VICTOR
+    // le da seguimiento — cómo le va, si tiene dudas y cuántos días le quedan.
+    const diasPrueba = pruebaHasta ? Math.ceil((new Date(pruebaHasta).getTime() - Date.now()) / 86_400_000) : 0;
+    if (diasPrueba > 0)
+      lines.push(
+        "  8. ESTÁ EN SU PRUEBA GRATIS: en este mismo saludo, en una o dos frases naturales,",
+        "     pregúntale cómo le va con VICTOR y si tiene alguna duda, y dile cuántos días le",
+        `     quedan de prueba (${diasPrueba === 1 ? "le queda 1 día" : `le quedan ${diasPrueba} días`}). Sin presión y sin repetirlo después en la conversación.`,
+        ...(diasPrueba <= 2
+          ? [
+              "     Como le queda poco, añade tu recomendación de plan según lo que has visto, con su",
+              "     enlace de activación, y que también lo puede activar en Configuración → Facturación.",
+            ]
+          : []),
+      );
   }
 
   if (memorySummary) {

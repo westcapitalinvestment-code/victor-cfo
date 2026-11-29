@@ -5,6 +5,7 @@ import Link from "next/link";
 import LogoutButton from "../logout-button";
 import NotificacionesToggle from "../notificaciones-toggle";
 import GestionarPlan from "../gestionar-plan";
+import { planRecomendado } from "@/lib/plan-recomendado";
 import CreditosIA from "../creditos-ia";
 import PinConfig from "../pin-config";
 import MfaConfig from "../mfa-config";
@@ -32,9 +33,11 @@ export default async function ConfigPage() {
   // mostrar el fallback "core"/"trialing" de abajo.
   const { data: profile } = await supabase
     .from("users")
-    .select("full_name, plan, plan_status, deletion_scheduled_for, is_demo, billed_by_firma_id, firma_gracia_hasta, firma_liberado_de_id")
+    .select("full_name, plan, plan_status, deletion_scheduled_for, is_demo, billed_by_firma_id, firma_gracia_hasta, firma_liberado_de_id, prueba_hasta")
     .eq("id", user.id)
     .maybeSingle();
+  const enPrueba = !!profile?.prueba_hasta && new Date(profile.prueba_hasta).getTime() > Date.now();
+  const recomendado = enPrueba ? await planRecomendado(admin, user.id).catch(() => null) : null;
 
   // Programa Firma Accountant (migración 0139, 4 oct 2026) — si este
   // usuario fue invitado por un contador bajo wholesale, su plan Business
@@ -199,6 +202,8 @@ export default async function ConfigPage() {
           graciaHasta={graciaHasta}
           firmaLiberadoNombre={firmaLiberadoNombre}
           esGratis={profile?.plan === "gratis"}
+          pruebaHasta={enPrueba ? profile?.prueba_hasta ?? null : null}
+          recomendado={recomendado}
         />
       </div>
 
