@@ -6,6 +6,7 @@ import { esFounder } from "@/lib/founder";
 import { saludoPorHora, fechaHoraLegiblePR, fechaHoyPR } from "@/lib/hora-pr";
 import { PRECIOS } from "@/lib/costo-ia";
 import { PLAN_LABEL } from "@/lib/plan-label";
+import { getStripe } from "@/lib/stripe";
 import Colapsable from "./colapsable";
 import EmailCanceladoBoton from "./email-cancelado-boton";
 import UsuariosPanel from "./usuarios-panel";
@@ -204,15 +205,51 @@ export default async function CfoPage() {
   const costoDesgloseTotal = costoDesglose.input + costoDesglose.output + costoDesglose.cacheRead + costoDesglose.cacheWrite;
   const tokensLogTotalIn = tokensLog.input + tokensLog.cacheRead + tokensLog.cacheWrite;
 
-  // ---- MRR (estimado — ver nota sobre Pro/Pro+ y mensual vs anual) ----
-  // Solo Core es vendible hoy (Pro/Pro+ muestran "Próximamente"), así que
-  // su precio real ($14.99/mes, bajado de $19.99 el 30 de agosto 2026) es
-  // lo único confiable. No se distingue aquí si un usuario pagó mensual o
-  // anual ($164/año ≈ $13.67/mes) — la tabla `users` no guarda el ciclo
-  // elegido, así que esto sobreestima levemente el MRR de los que pagan
-  // anual. Cuando Pro/Pro+ se activen, hay que poner sus precios reales aquí.
-  const PRECIO_MENSUAL_ESTIMADO: Record<string, number> = { core: 14.99, pro: 0, proplus: 0 };
-  const mrr = activos.reduce((sum, u) => sum + (PRECIO_MENSUAL_ESTIMADO[u.plan ?? "core"] ?? 0), 0);
+  // ---- MRR ----
+  // 29 nov 2026, pedido de Joel: entró el primer pago de Pro en Stripe y el
+  // MRR seguía en $0 — la tabla de abajo tenía Pro/Pro+ en $0 desde cuando
+  // solo Core se vendía. Ahora el MRR sale de Stripe: suma lo que de verdad
+  // cobran las suscripciones ACTIVAS (no las de prueba — trialing no paga),
+  // incluyendo addons, con los anuales divididos entre 12 y los cupones
+  // aplicados. Se excluyen las cuentas internas/de prueba igual que el resto
+  // del dashboard. Si Stripe falla, cae al estimado por plan con precios
+  // actuales (Core $19.99, Pro $49.99, Business $99.99).
+  const PRECIO_MENSUAL_ESTIMADO: Record<string, number> = { core: 19.99, pro: 49.99, proplus: 99.99 };
+  const mrrEstimado = activos.reduce((sum, u) => sum + (PRECIO_MENSUAL_ESTIMADO[u.plan ?? "core"] ?? 0), 0);
+  const emailsInternos = new Set(
+    [...internas, ...contables].map((u) => (u.email ?? "").toLowerCase()).filter(Boolean)
+  );
+  let mrr = mrrEstimado;
+  let mrrDesdeStripe = false;
+  try {
+    let totalCentavos = 0;
+    for await (const sub of getStripe().subscriptions.list({ status: "active", limit: 100, expand: ["data.customer"] })) {
+      const cliente = sub.customer;
+      const email = typeof cliente === "object" && cliente && "email" in cliente ? String(cliente.email ?? "").toLowerCase() : "";
+      if (email && (emailsInternos.has(email) || esInterna({ email, plan_status: "active" }))) continue;
+      let subCentavos = 0;
+      for (const item of sub.items.data) {
+        const precio = item.price;
+        const unidad = precio.unit_amount ?? 0;
+        const cantidad = item.quantity ?? 1;
+        const intervalo = precio.recurring?.interval ?? "month";
+        const cada = precio.recurring?.interval_count ?? 1;
+        const porMes = intervalo === "year" ? 1 / (12 * cada) : intervalo === "week" ? 52 / (12 * cada) : intervalo === "day" ? 365 / (12 * cada) : 1 / cada;
+        subCentavos += unidad * cantidad * porMes;
+      }
+      // Cupón vigente (referidos, wholesale): porcentaje o monto fijo mensual.
+      // Cast: según la versión del API, Stripe expone `discount` (viejo) o solo
+      // `discounts`; leemos el viejo si viene y si no, sin descuento.
+      const cupon = (sub as unknown as { discount?: { coupon?: { percent_off?: number | null; amount_off?: number | null } } | null }).discount?.coupon;
+      if (cupon?.percent_off) subCentavos *= 1 - cupon.percent_off / 100;
+      else if (cupon?.amount_off) subCentavos = Math.max(0, subCentavos - cupon.amount_off);
+      totalCentavos += subCentavos;
+    }
+    mrr = totalCentavos / 100;
+    mrrDesdeStripe = true;
+  } catch {
+    // se queda con el estimado
+  }
 
   // ---- Costos estimados por usuario ----
   // Plaid: contrato real Order Form Q-56682 (verificado contra el PDF del
@@ -319,7 +356,7 @@ export default async function CfoPage() {
       {/* Hero: MRR / usuarios activos / nuevos este mes */}
       <div className="vc-bal mb-3 grid grid-cols-3 gap-4">
         <div>
-          <p className="vc-bal-lbl">MRR (estimado)</p>
+          <p className="vc-bal-lbl">{mrrDesdeStripe ? "MRR (Stripe)" : "MRR (estimado)"}</p>
           <p className="vc-bal-amt !text-2xl">{fmt(mrr)}</p>
         </div>
         <div>
