@@ -404,6 +404,99 @@ function RegistroForm() {
 
   const simple = !verPlanes && !esTrading && !esReferido;
   if (!cookieLeida) return null;
+  // Trading sin precio (28 nov 2026, Joel): quien entra por /trading ve la misma
+  // prueba simple —7 días, sin tarjeta, sin precio—, con los pasos del guardián.
+  // Por dentro sigue siendo el flujo de Trading (cookie vc_trading → checkout
+  // Core + Trading en prueba); el precio solo aparece en "Ver planes y precios".
+  if (!verPlanes && esTrading && !esReferido && !mostrarEmailForm) {
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-teal/10 via-teal/5 to-transparent px-5 py-10">
+        <div className="w-full max-w-md">
+          <div className="mb-6 flex items-center justify-center gap-2">
+            <img src="/victor-avatar.png" alt="VICTOR" className="h-9 w-9 rounded-full object-cover" style={{ background: "#fff" }} />
+            <span className="text-lg font-medium">VICTOR</span>
+          </div>
+          <div className="vc-card flex flex-col gap-4 p-7">
+            <div className="text-center">
+              <h1 className="text-2xl font-semibold text-text">Pruébalo 7 días</h1>
+              <p className="mt-1 text-sm text-muted">Tus reglas de trading, cumplidas. Sin tarjeta. Sin compromiso.</p>
+            </div>
+            <ol className="flex flex-col gap-3 text-sm">
+              <li className="flex gap-3">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal/15 text-xs font-bold text-teal">1</span>
+                <span className="text-text">Crea tu cuenta y baja el guardián para tu MetaTrader 5.</span>
+              </li>
+              <li className="flex gap-3">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal/15 text-xs font-bold text-teal">2</span>
+                <span className="text-text">Pon tus reglas y arrastra la línea de Stop Loss: el lote se calcula solo.</span>
+              </li>
+              <li className="flex gap-3">
+                <span className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-teal/15 text-xs font-bold text-teal">3</span>
+                <span className="text-text">El guardián te frena en tu límite y VICTOR analiza tu bitácora. Si no te sirve, no pagas nada.</span>
+              </li>
+            </ol>
+
+            {error && <p className="text-center text-sm text-red">{error}</p>}
+
+            <label className="flex flex-col gap-1 text-left text-sm">
+              <span className="font-medium text-text">Tu WhatsApp (opcional)</span>
+              <input
+                type="tel"
+                inputMode="tel"
+                value={telefono}
+                onChange={(e) => setTelefono(e.target.value)}
+                placeholder="787-555-1234"
+                className="w-full rounded-lg border border-border p-2 text-sm"
+                autoComplete="tel"
+              />
+              <span className="text-[0.7rem] leading-snug text-muted">
+                Te escribimos para ayudarte a instalar el guardián. Al dejarlo aceptas que VICTOR te contacte por WhatsApp sobre tu cuenta; puedes pedir que paremos cuando quieras.
+              </span>
+            </label>
+            <button
+              type="button"
+              className="vc-btn-primary flex items-center justify-center gap-2"
+              disabled={loading || !!oauthEnCurso}
+              onClick={() => {
+                marcarEmbudo("clic_google");
+                continuarConOAuth("google", false, "core");
+              }}
+            >
+              {oauthEnCurso === "google" ? "..." : "Comenzar ahora con Google"}
+            </button>
+            <button
+              type="button"
+              className="flex items-center justify-center gap-2 rounded-lg border-2 border-teal bg-teal/10 px-4 py-2.5 text-sm font-semibold text-teal hover:bg-teal/20"
+              disabled={loading || !!oauthEnCurso}
+              onClick={() => {
+                marcarEmbudo("clic_email");
+                setTerminosDe("core")(true);
+                abrirEmailForm(false, "core");
+              }}
+            >
+              ✉️ Comenzar con mi email
+            </button>
+            <p className="text-center text-[0.7rem] leading-snug text-muted">
+              Al continuar aceptas la{" "}
+              <Link href="/privacidad" target="_blank" className="text-teal underline">Política de Privacidad</Link> y los{" "}
+              <Link href="/terminos" target="_blank" className="text-teal underline">Términos de Servicio</Link>.
+            </p>
+          </div>
+          <p className="mt-5 text-center text-sm text-muted">
+            <Link href="/registro?planes=1" className="underline">
+              Ver planes y precios
+            </Link>
+            {" · "}
+            ¿Ya tienes cuenta?{" "}
+            <Link href="/login" className="font-medium text-teal">
+              Entra aquí
+            </Link>
+          </p>
+        </div>
+      </div>
+    );
+  }
+
   if (simple && !mostrarEmailForm) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-gradient-to-br from-teal/10 via-teal/5 to-transparent px-5 py-10">

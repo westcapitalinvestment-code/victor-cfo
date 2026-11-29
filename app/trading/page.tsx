@@ -44,24 +44,61 @@ function Tarjeta({ children, className = "" }: { children: ReactNode; className?
 }
 
 
-// Réplica del panel del guardián en MT5 (datos de ejemplo).
+// Réplica del guardián 4.1 en MT5 (datos de ejemplo, 28 nov 2026): botones
+// VENDER / COMPRAR con el lote, Reglas y Horario, la línea roja de Stop Loss
+// que se arrastra, el P/L junto a la entrada y la cuenta regresiva de la vela.
 function MockPanel() {
+  // velas de ejemplo: [apertura, cierre, máximo, mínimo] en px (y crece hacia abajo)
+  const velas: [number, number, number, number][] = [
+    [118, 104, 100, 122], [104, 110, 98, 114], [110, 96, 92, 113], [96, 100, 90, 104], [100, 86, 82, 103],
+    [86, 92, 80, 95], [92, 78, 74, 94], [78, 84, 72, 88], [84, 70, 66, 87], [70, 74, 64, 78],
+    [74, 62, 58, 77], [62, 66, 56, 70], [66, 54, 50, 68],
+  ];
   return (
     <div>
-    <Tarjeta className={`${jb.className} mx-auto w-full max-w-[400px] text-[13px]`}>
-      <div className="mb-3 flex items-center justify-between">
-        <span className="text-[12px] text-[#7D8A96]">XAUUSD, M15 · Gold</span>
-        <span className="rounded-full bg-[#19E68C]/15 px-2 py-0.5 text-[11px] font-bold text-[#19E68C]">● GUARDIÁN ACTIVO</span>
-      </div>
-      <div className="mb-3 flex gap-2">
-        <span className="flex-1 rounded-lg bg-[#FF3D5A] py-2 text-center font-bold text-white">VENDER</span>
-        <span className="flex-1 rounded-lg bg-[#19E68C] py-2 text-center font-bold text-[#07090D]">COMPRAR</span>
-      </div>
-      <p className="text-[#F5B544]">OK | perdedores hoy: 1/3 | P/L hoy: +86.40</p>
-      <p className="text-[#19E68C]">lote 0.26 | stop 1.15 | riesgo $29.90 / $30.00</p>
-      <p className="mt-2 text-[#5B6874]">Sync OK 10:42</p>
-    </Tarjeta>
-    <p className={`${jb.className} mt-2 text-center text-[11px] text-[#5B6874]`}>Ejemplo ilustrativo</p>
+      <Tarjeta className={`${jb.className} mx-auto w-full max-w-[420px] !p-4 text-[12px]`}>
+        <div className="mb-3 flex items-center justify-between">
+          <span className="text-[12px] text-[#7D8A96]">XAUUSD, M15 · Gold</span>
+          <span className="rounded-full bg-[#19E68C]/15 px-2 py-0.5 text-[11px] font-bold text-[#19E68C]">● GUARDIÁN ACTIVO</span>
+        </div>
+        <div className="mb-3 grid grid-cols-4 gap-1.5 text-[11px] font-bold">
+          <span className="rounded-md bg-[#46464A] py-2 text-center text-white/70">VENDER</span>
+          <span className="rounded-md bg-[#2E8B57] py-2 text-center text-white">COMPRAR 0.26</span>
+          <span className="rounded-md bg-[#285AA0] py-2 text-center text-white">Reglas</span>
+          <span className="rounded-md bg-[#285AA0] py-2 text-center text-white">Horario</span>
+        </div>
+        <p className="text-[#F5B544]">OK | perdedores hoy: 1/3 | trades: 2/4</p>
+        <p className="text-[#19E68C]">COMPRA 0.26 lotes | SL 11.5 pips | riesgo $29.90 / $30.00</p>
+        <p className="text-[#7D8A96]">P/L hoy: <span className="text-[#19E68C]">+$86.40</span></p>
+
+        <svg viewBox="0 0 380 170" className="mt-3 w-full rounded-lg bg-[#0A0E13]" role="img" aria-label="Gráfico de ejemplo con la línea de Stop Loss">
+          {[30, 60, 90, 120, 150].map((y) => (
+            <line key={y} x1="0" x2="380" y1={y} y2={y} stroke="#1A222C" strokeWidth="1" />
+          ))}
+          {velas.map(([a, c, h, l], k) => {
+            const x = 18 + k * 22;
+            const sube = c < a;
+            const col = sube ? "#19E68C" : "#FF3D5A";
+            return (
+              <g key={k}>
+                <line x1={x} x2={x} y1={h} y2={l} stroke={col} strokeWidth="1.2" />
+                <rect x={x - 6} y={Math.min(a, c)} width="12" height={Math.max(2, Math.abs(a - c))} fill={col} rx="1" />
+              </g>
+            );
+          })}
+          {/* entrada con su P/L */}
+          <line x1="0" x2="380" y1="86" y2="86" stroke="#4A90E2" strokeWidth="1" strokeDasharray="2 3" />
+          <text x="300" y="82" fill="#4A90E2" fontSize="10" fontWeight="700">{"<< entrada +$12.40"}</text>
+          <rect x="358" y="76" width="14" height="12" rx="2" fill="#3A2226" />
+          <text x="365" y="85" fill="#FF3D5A" fontSize="9" fontWeight="700" textAnchor="middle">X</text>
+          {/* línea de Stop Loss que se arrastra */}
+          <line x1="0" x2="380" y1="132" y2="132" stroke="#FF3D5A" strokeWidth="2" strokeDasharray="7 5" />
+          <text x="372" y="127" fill="#FF3D5A" fontSize="10" fontWeight="700" textAnchor="end">Stop Loss</text>
+          <text x="10" y="160" fill="#5B6874" fontSize="9">↕ arrástrala: el lote se ajusta solo</text>
+          <text x="372" y="160" fill="#7D8A96" fontSize="9" textAnchor="end">Cierra la vela en 08:42</text>
+        </svg>
+      </Tarjeta>
+      <p className={`${jb.className} mt-2 text-center text-[11px] text-[#5B6874]`}>Ejemplo ilustrativo</p>
     </div>
   );
 }
