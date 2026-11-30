@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { verificarSesionSocio, COOKIE_SESION_SOCIO } from "@/lib/socio-session";
 import { MUNICIPIOS_PR, esEstadoSeguimiento } from "@/lib/oficinas-contables";
+import { cerradoParaSeguimiento, datosSeguimiento } from "@/lib/seguimiento-vendedor";
 import { PASOS_TOTAL, registrarPermisoCorreo } from "@/lib/email-contactos";
 
 // Prospectos del vendedor (migración 0150, 13 oct 2026). El vendedor registra
@@ -52,7 +53,7 @@ export async function GET(req: NextRequest) {
 
   const { data, error } = await admin
     .from("socios_prospectos")
-    .select("id, nombre, email, telefono, notas, estado, seguimiento, pueblo, seguimiento_at, expira_at, created_at, convertido_at")
+    .select("id, nombre, email, telefono, notas, estado, seguimiento, pueblo, seguimiento_at, ultimo_contacto_at, expira_at, created_at, convertido_at")
     .eq("socio_id", socioId)
     .order("created_at", { ascending: false })
     .limit(300);
@@ -82,6 +83,12 @@ export async function GET(req: NextRequest) {
     creadoEn: p.created_at as string,
     convertidoEn: (p.convertido_at as string | null) ?? null,
     permisoCorreo: estadoCorreo(correoPor.get(String(p.email || "").toLowerCase())),
+    // 30 nov 2026: recordatorio de seguimiento (lib/seguimiento-vendedor.ts).
+    // Convertidos, de otro vendedor y rechazos no necesitan seguimiento.
+    seguimientoInfo:
+      p.estado === "convertido" || p.estado === "otro_vendedor" || cerradoParaSeguimiento(p.seguimiento as string)
+        ? null
+        : datosSeguimiento(p.created_at as string, (p.ultimo_contacto_at as string | null) ?? (p.seguimiento_at as string | null), ahora),
   }));
 
   return NextResponse.json({ ok: true, prospectos });
@@ -197,12 +204,18 @@ export async function PATCH(req: NextRequest) {
   if (!id) return NextResponse.json({ error: "Falta el id." }, { status: 400 });
 
   const upd: Record<string, unknown> = {};
+  // "Ya le di seguimiento" (30 nov 2026): solo marca el contacto de hoy.
+  if (body.contacto === true) upd.ultimo_contacto_at = new Date().toISOString();
   if (body.seguimiento !== undefined) {
     if (!esEstadoSeguimiento(body.seguimiento)) return NextResponse.json({ error: "Estado inválido." }, { status: 400 });
     upd.seguimiento = body.seguimiento;
     upd.seguimiento_at = new Date().toISOString();
+    upd.ultimo_contacto_at = upd.seguimiento_at;
   }
-  if (typeof body.notas === "string") upd.notas = body.notas.trim().slice(0, 500) || null;
+  if (typeof body.notas === "string") {
+    upd.notas = body.notas.trim().slice(0, 500) || null;
+    upd.ultimo_contacto_at = new Date().toISOString();
+  }
   if (body.pueblo !== undefined) {
     if (body.pueblo && !(MUNICIPIOS_PR as readonly string[]).includes(body.pueblo)) {
       return NextResponse.json({ error: "Pueblo inválido." }, { status: 400 });

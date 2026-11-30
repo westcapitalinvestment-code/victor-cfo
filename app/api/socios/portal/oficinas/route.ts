@@ -13,6 +13,7 @@ import {
   normalizarTelefono,
   type StatusOficina,
 } from "@/lib/oficinas-contables";
+import { cerradoParaSeguimiento, datosSeguimiento } from "@/lib/seguimiento-vendedor";
 import { PASOS_TOTAL, registrarPermisoCorreo } from "@/lib/email-contactos";
 
 // Oficinas de contables visitadas por los vendedores (migración 0163,
@@ -56,10 +57,12 @@ type Fila = {
   remoto: boolean;
   user_id: string | null;
   created_at: string;
+  ultimo_contacto_at: string | null;
+  updated_at: string | null;
 };
 
 const COLS =
-  "id, nombre, socio_id, owner_expira_at, estado, notas_vendedor, descripcion_vendedor, contacto_nombre, email, telefono, pueblo, web, instagram, facebook, sectores, especialidades, remoto, user_id, created_at";
+  "id, nombre, socio_id, owner_expira_at, estado, notas_vendedor, descripcion_vendedor, contacto_nombre, email, telefono, pueblo, web, instagram, facebook, sectores, especialidades, remoto, user_id, created_at, ultimo_contacto_at, updated_at";
 
 function statusDe(f: Fila, ahora: number): StatusOficina {
   if (f.user_id) return "tiene_portal";
@@ -150,6 +153,11 @@ export async function GET(req: NextRequest) {
             ? Math.max(0, Math.ceil((new Date(f.owner_expira_at).getTime() - ahora) / DIA))
             : null,
         creadoEn: f.created_at,
+        // 30 nov 2026: recordatorio de seguimiento. Con portal o en rechazo ya no hace falta.
+        seguimientoInfo:
+          status === "tiene_portal" || cerradoParaSeguimiento(f.estado)
+            ? null
+            : datosSeguimiento(f.created_at, f.ultimo_contacto_at ?? f.updated_at, ahora),
       };
     });
 
@@ -336,7 +344,8 @@ export async function PATCH(req: NextRequest) {
   if (!f || f.socio_id !== socioId) return NextResponse.json({ error: "Oficina no encontrada." }, { status: 404 });
 
   const ahora = Date.now();
-  const upd: Record<string, unknown> = { updated_at: new Date().toISOString() };
+  // Cualquier cambio del dueño (o "Ya le di seguimiento", body.contacto) cuenta como contacto.
+  const upd: Record<string, unknown> = { updated_at: new Date().toISOString(), ultimo_contacto_at: new Date().toISOString() };
 
   if (typeof body.notas === "string") upd.notas_vendedor = body.notas.trim().slice(0, 500) || null;
 

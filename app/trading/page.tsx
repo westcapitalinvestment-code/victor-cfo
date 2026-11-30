@@ -130,6 +130,9 @@ export default function TradingLanding() {
     q.forEach((v, k) => {
       if (k.startsWith("utm_")) p.set(k, v);
     });
+    // Link de Trading del vendedor (30 nov 2026): /trading?socio=CODIGO.
+    const socio = q.get("socio");
+    if (socio && /^[A-Z0-9]{4,20}$/i.test(socio)) p.set("socio", socio.toUpperCase());
     setHref(`/registro?${p.toString()}`);
     const pu = new URLSearchParams();
     q.forEach((v, k) => {

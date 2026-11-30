@@ -3,9 +3,11 @@ import { registrarRetencionVendedor } from "@/lib/retencion-vendedor";
 
 // Regalía mensual de vendedores (migración 0208, 9 nov 2026, decisión de Joel).
 // Es APARTE de la comisión (70/30 o 20% anual):
-//   - Solo clientes Pro y Business del vendedor (Core no genera regalía).
+//   - Solo clientes Pro, Business y Core + Trading del vendedor (Core solo
+//     no genera regalía). Core + Trading se sumó el 30 nov 2026 (pedido de
+//     Joel): 4% de $19.99 = $0.80 al mes.
 //   - Empieza en el mes 7 del cliente (6 meses después de su primer pago real).
-//   - 4% del precio MENSUAL del plan, solo el plan (sin add-ons): $2 Pro, $4 Business.
+//   - 4% del precio MENSUAL del plan, solo el plan (sin add-ons): $2 Pro, $4 Business, $0.80 Core + Trading.
 //   - Se paga mensual, igual si el cliente paga mensual o anual.
 //   - Mientras el cliente siga activo y el vendedor siga aprobado.
 
@@ -14,12 +16,20 @@ export const MESES_ANTES_DE_REGALIA = 6;
 
 // Precio mensual de lista de cada plan. Si cambian los precios en Stripe,
 // actualizar aquí también.
-const PRECIO_MENSUAL_LISTA_CENTAVOS = { pro: 4_999, proplus: 9_999 } as const;
+const PRECIO_MENSUAL_LISTA_CENTAVOS = { pro: 4_999, proplus: 9_999, core_trading: 1_999 } as const;
 
 export type PlanConRegalia = keyof typeof PRECIO_MENSUAL_LISTA_CENTAVOS;
 
-export function planGeneraRegalia(plan: string | null | undefined): plan is PlanConRegalia {
-  return plan === "pro" || plan === "proplus";
+// Plan de regalía de un cliente: Core + Trading se reconoce por
+// users.trading_incluido (users.plan sigue siendo 'core').
+export function planRegaliaDe(plan: string | null | undefined, tradingIncluido?: boolean | null): PlanConRegalia | null {
+  if (plan === "pro" || plan === "proplus") return plan;
+  if (plan === "core" && tradingIncluido) return "core_trading";
+  return null;
+}
+
+export function planGeneraRegalia(plan: string | null | undefined, tradingIncluido?: boolean | null): boolean {
+  return planRegaliaDe(plan, tradingIncluido) !== null;
 }
 
 export function regaliaMensualCentavos(plan: PlanConRegalia): number {
@@ -69,7 +79,7 @@ export async function procesarRegaliasVendedores(admin: ReturnType<typeof create
   const idsSocios = Array.from(new Set(candidatos.map((c) => c.socio_id as string)));
 
   const [{ data: usuarios }, { data: socios }, { data: yaCreadas }] = await Promise.all([
-    admin.from("users").select("id, plan, plan_status").in("id", idsClientes),
+    admin.from("users").select("id, plan, plan_status, trading_incluido").in("id", idsClientes),
     admin
       .from("socios")
       .select("id, tipo, estado, relevo_r2_key, relevo_pct, relevo_fecha_expiracion")
@@ -94,16 +104,17 @@ export async function procesarRegaliasVendedores(admin: ReturnType<typeof create
     const usuario = usuarioPorId.get(referidoId);
     const socio = socioPorId.get(c.socio_id as string);
     if (!usuario || !socio) continue;
-    if (usuario.plan_status !== "active" || !planGeneraRegalia(usuario.plan as string)) continue;
+    const planRegalia = planRegaliaDe(usuario.plan as string, usuario.trading_incluido as boolean | null);
+    if (usuario.plan_status !== "active" || !planRegalia) continue;
     if (socio.tipo === "cpa" || socio.estado !== "aprobado") continue;
 
-    const monto = regaliaMensualCentavos(usuario.plan as PlanConRegalia);
+    const monto = regaliaMensualCentavos(planRegalia);
     const { data: fila, error: errorFila } = await admin
       .from("socios_comisiones")
       .insert({
         socio_id: socio.id,
         referred_id: referidoId,
-        plan: usuario.plan,
+        plan: planRegalia,
         comision_centavos: monto,
         tipo_comision: "regalia",
         ciclo_numero: periodo,

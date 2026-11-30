@@ -29,6 +29,10 @@ type Regalia = {
   businessEnCamino: number;
   porProCentavos: number;
   porBusinessCentavos: number;
+  // Core + Trading (30 nov 2026). Opcionales por si el API viejo no los manda.
+  tradingGenerando?: number;
+  tradingEnCamino?: number;
+  porTradingCentavos?: number;
   mensualCentavos: number;
   proximoInicio: string | null;
   esteMesCentavos: number;
@@ -164,7 +168,8 @@ export default function ResumenVendedor({ datos }: { datos: Datos }) {
             <p>• Cliente mensual: 70% con su primer pago y el 30% restante cuando llega a su 3er pago.</p>
             <p>• Cliente anual: 20% del año, una sola vez, con su primer pago.</p>
             <p>• Si tu cliente sube de plan: cobras la diferencia de comisión (70% con el cambio y 30% cuando llega a su 3er pago desde el cambio; anual, 20% de la diferencia de una vez).</p>
-            <p>• Regalía: desde el mes 7 de cada cliente Pro o Business activo, cobras cada mes el 4% de su plan ($2 Pro, $4 Business), pague mensual o anual.</p>
+            <p>• Core + Trading: igual que los demás planes. Mensual: 70% de $19.99 con su primer pago y el 30% al 3er pago. Anual: 20% de $179 de una vez. Si un cliente Core sube a Core + Trading, cobras la diferencia.</p>
+            <p>• Regalía: desde el mes 7 de cada cliente Pro, Business o Core + Trading activo, cobras cada mes el 4% de su plan ($2 Pro, $4 Business, $0.80 Core + Trading), pague mensual o anual.</p>
             <p>• Oficina de contables que activaste: $20 una vez cuando su primer cliente ya pagó, y $10 una vez por cada cliente que traiga. Se paga cada 3 meses.</p>
           </div>
         </>
@@ -174,7 +179,10 @@ export default function ResumenVendedor({ datos }: { datos: Datos }) {
 }
 
 function TarjetaRegalia({ r }: { r: Regalia }) {
-  const enCamino = r.proEnCamino + r.businessEnCamino;
+  const tGen = r.tradingGenerando ?? 0;
+  const tCamino = r.tradingEnCamino ?? 0;
+  const porT = r.porTradingCentavos ?? 80;
+  const enCamino = r.proEnCamino + r.businessEnCamino + tCamino;
   return (
     <div className="vc-card mt-2 text-xs leading-snug">
       <div className="mb-1 flex items-baseline justify-between">
@@ -189,6 +197,10 @@ function TarjetaRegalia({ r }: { r: Regalia }) {
         <span className="text-muted">Business activos</span>
         <span>{r.businessGenerando} × {fmt(r.porBusinessCentavos)} = {fmt(r.businessGenerando * r.porBusinessCentavos)}</span>
       </div>
+      <div className="flex justify-between">
+        <span className="text-muted">Core + Trading activos</span>
+        <span>{tGen} × {fmt(porT)} = {fmt(tGen * porT)}</span>
+      </div>
       <div className="mt-1 flex justify-between border-t border-border pt-1">
         <span className="text-muted">Generada este mes</span>
         <span>{fmt(r.esteMesCentavos)}</span>
@@ -199,11 +211,11 @@ function TarjetaRegalia({ r }: { r: Regalia }) {
       </div>
       {enCamino > 0 && (
         <p className="mt-1.5 text-muted">
-          En camino: {r.proEnCamino} Pro y {r.businessEnCamino} Business empiezan a generar regalía al llegar a su mes 7
+          En camino: {r.proEnCamino} Pro, {r.businessEnCamino} Business y {tCamino} Core + Trading empiezan a generar regalía al llegar a su mes 7
           {r.proximoInicio ? ` (el próximo, ${fechaLarga(r.proximoInicio)})` : ""}.
         </p>
       )}
-      <p className="mt-1.5 text-muted">4% del plan de cada cliente Pro o Business activo desde su mes 7. Se suma a tu pago de la quincena.</p>
+      <p className="mt-1.5 text-muted">4% del plan de cada cliente Pro, Business o Core + Trading activo desde su mes 7. Se suma a tu pago de la quincena.</p>
     </div>
   );
 }

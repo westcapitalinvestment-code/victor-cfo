@@ -9,6 +9,7 @@ import { useState } from "react";
 
 const PLANES = {
   core: { nombre: "Core", mensual: 15, anual: 164 }, // Core mensual: comisión fija $15.00
+  trading: { nombre: "Core + Trading", mensual: 19.99, anual: 179 }, // 30 nov 2026
   pro: { nombre: "Pro", mensual: 49.99, anual: 549 },
   business: { nombre: "Business", mensual: 99.99, anual: 1099 },
 } as const;
@@ -63,7 +64,7 @@ export default function CalculadoraVendedor() {
       <p className="mb-3 text-sm text-muted">Mueve los números y mira cuánto podrías cobrar.</p>
 
       <p className="mb-1 text-sm text-muted">Plan que más vendes</p>
-      <div className="mb-3 flex gap-2">
+      <div className="mb-3 grid grid-cols-2 gap-2">
         {(Object.keys(PLANES) as PlanKey[]).map((k) => (
           <button
             key={k}

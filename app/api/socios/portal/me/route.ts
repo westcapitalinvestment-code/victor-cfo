@@ -4,7 +4,7 @@ import { verificarSesionSocio, COOKIE_SESION_SOCIO } from "@/lib/socio-session";
 import { fechaHoyPR } from "@/lib/hora-pr";
 import { proximaFechaPago } from "@/lib/dias-laborables";
 import {
-  planGeneraRegalia,
+  planRegaliaDe,
   regaliaMensualCentavos,
   yaGeneraRegalia,
   inicioRegalia,
@@ -31,7 +31,7 @@ export async function GET(req: NextRequest) {
   const [{ data: clientes }, { data: estadosVendedor }, { data: comisiones }, { data: retenciones }, { data: upgradesPendientes }] = await Promise.all([
     admin
       .from("users")
-      .select("id, full_name, email, plan, plan_status, created_at")
+      .select("id, full_name, email, plan, plan_status, created_at, trading_incluido")
       .eq("referido_por_socio_id", socioId)
       .order("created_at", { ascending: false }),
     admin
@@ -162,32 +162,39 @@ export async function GET(req: NextRequest) {
   const regalia = {
     proGenerando: 0,
     businessGenerando: 0,
+    tradingGenerando: 0,
     proEnCamino: 0,
     businessEnCamino: 0,
+    tradingEnCamino: 0,
     porProCentavos: regaliaMensualCentavos("pro"),
     porBusinessCentavos: regaliaMensualCentavos("proplus"),
+    porTradingCentavos: regaliaMensualCentavos("core_trading"),
     mensualCentavos: 0,
     proximoInicio: null as string | null,
     esteMesCentavos: 0,
     acumuladaCentavos: 0,
   };
   for (const cliente of clientes ?? []) {
-    if (cliente.plan_status !== "active" || !planGeneraRegalia(cliente.plan as string)) continue;
+    const planR = planRegaliaDe(cliente.plan as string, (cliente as { trading_incluido?: boolean | null }).trading_incluido);
+    if (cliente.plan_status !== "active" || !planR) continue;
     const primerPago = estadoPorCliente.get(cliente.id)?.primer_pago_at as string | undefined;
     if (!primerPago) continue;
-    const esPro = cliente.plan === "pro";
     if (yaGeneraRegalia(primerPago, hoy)) {
-      if (esPro) regalia.proGenerando += 1;
-      else regalia.businessGenerando += 1;
+      if (planR === "pro") regalia.proGenerando += 1;
+      else if (planR === "proplus") regalia.businessGenerando += 1;
+      else regalia.tradingGenerando += 1;
     } else {
-      if (esPro) regalia.proEnCamino += 1;
-      else regalia.businessEnCamino += 1;
+      if (planR === "pro") regalia.proEnCamino += 1;
+      else if (planR === "proplus") regalia.businessEnCamino += 1;
+      else regalia.tradingEnCamino += 1;
       const inicio = inicioRegalia(primerPago).toISOString();
       if (!regalia.proximoInicio || inicio < regalia.proximoInicio) regalia.proximoInicio = inicio;
     }
   }
   regalia.mensualCentavos =
-    regalia.proGenerando * regalia.porProCentavos + regalia.businessGenerando * regalia.porBusinessCentavos;
+    regalia.proGenerando * regalia.porProCentavos +
+    regalia.businessGenerando * regalia.porBusinessCentavos +
+    regalia.tradingGenerando * regalia.porTradingCentavos;
   for (const c of comisiones ?? []) {
     if (c.tipo_comision !== "regalia" || c.estado === "reversada") continue;
     regalia.acumuladaCentavos += Number(c.comision_centavos);

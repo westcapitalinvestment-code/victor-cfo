@@ -14,6 +14,7 @@ import {
   planDesdePriceId,
   priceIdPara,
   esPriceCoreTrading,
+  priceIdCoreTrading,
   PLAN_RANK,
   type PlanId,
   type Ciclo,
@@ -1029,6 +1030,25 @@ const PORCENTAJE_ANUAL_VENDEDOR = 0.2;
 // Core mensual (desde 19 oct 2026): comisión fija. El anual usa el 20% normal.
 const COMISION_VENDEDOR_CORE_CENTAVOS = 1_500; // $15.00
 
+// Core + Trading para vendedores (30 nov 2026, pedido de Joel: "armarlo igual
+// que los demás"). Por dentro sigue siendo users.plan = 'core', pero se
+// comisiona como su propio plan ("core_trading"): mensual 70/30 del precio
+// real ($19.99 + add-ons), anual 20% ($179 → $35.80) y regalía de 4% desde
+// el mes 7 (lib/regalia-vendedor.ts). Subir de Core a Core + Trading paga la
+// diferencia, igual que cualquier upgrade.
+type PlanComision = PlanId | "core_trading";
+const RANGO_COMISION: Record<PlanComision, number> = { core: 0, core_trading: 0.5, pro: 1, proplus: 2 };
+const esPlanComision = (p: unknown): p is PlanComision =>
+  p === "core" || p === "core_trading" || p === "pro" || p === "proplus";
+// ciclo_numero de las filas de upgrade: el rango de PLAN_RANK de siempre
+// (1 Pro, 2 Business) y 10 para Core + Trading, para no chocar con el UNIQUE.
+const cicloUpgrade = (p: PlanComision) => (p === "core_trading" ? 10 : PLAN_RANK[p]);
+function planComisionDePrice(priceId: string): { plan: PlanComision; ciclo: Ciclo } | null {
+  const base = planDesdePriceId(priceId);
+  if (!base) return null;
+  return esPriceCoreTrading(priceId) ? { plan: "core_trading", ciclo: base.ciclo } : base;
+}
+
 // Retención Sección 1062.03 sobre las comisiones del vendedor (migración
 // 0138, 3 oct 2026, pedido de Joel al armar el equipo de ventas) — mismo
 // umbral y misma mecánica MARGINAL que ya usa Pagos para contratistas
@@ -1115,7 +1135,8 @@ async function procesarComisionVendedor(
   if (referido.plan !== "core" && referido.plan !== "pro" && referido.plan !== "proplus") return;
   // Core MENSUAL: comisión fija de $15.00 (70/30 = $10.50 + $4.50). Core ANUAL: 20%
   // como los demás planes. Pro/Business siguen con el % de siempre.
-  const esCore = referido.plan === "core";
+  // (El "esCore" real se decide abajo con el precio de Stripe: Core + Trading
+  // no es Core fijo de $15, se comisiona sobre su precio.)
 
   const { data: estadoCliente } = await admin
     .from("socios_vendedor_clientes")
@@ -1133,7 +1154,7 @@ async function procesarComisionVendedor(
     // arriba: se lee el item que corresponde al PLAN en sí.
     let intervalo: "month" | "year" | null = null;
     let montoBase: number | null = null;
-    let planStripe: PlanId | null = null;
+    let planStripe: PlanComision | null = null;
     try {
       const sub = await getStripe().subscriptions.retrieve(referido.stripe_subscription_id);
       const priceIdsDePlanes = new Set(todosLosPriceIdsDePlanes());
@@ -1152,7 +1173,7 @@ async function procesarComisionVendedor(
         }
       }
       intervalo = (itemPlan?.price.recurring?.interval as "month" | "year" | undefined) ?? null;
-      planStripe = itemPlan ? planDesdePriceId(itemPlan.price.id)?.plan ?? null : null;
+      planStripe = itemPlan ? planComisionDePrice(itemPlan.price.id)?.plan ?? null : null;
     } catch (err) {
       console.error("No se pudo leer la suscripción del referido para la comisión de vendedor:", err);
     }
@@ -1204,6 +1225,7 @@ async function procesarComisionVendedor(
     }
 
     // Mensual: 70% ahora, 30% queda pendiente para el 3er pago real.
+    const esCore = (planStripe ?? referido.plan) === "core";
     const baseComision = esCore ? COMISION_VENDEDOR_CORE_CENTAVOS : montoBase;
     const setentaCentavos = Math.round(baseComision * PORCENTAJE_SETENTA_VENDEDOR);
     // Resta, no round(30%) — así setenta+treinta siempre suma EXACTO el
@@ -1299,7 +1321,7 @@ async function procesarComisionVendedor(
 //   - Anual: 20% de la diferencia de una vez (misma regla que el anual normal).
 
 // Comisión que corresponde a un plan por sí solo (sin add-ons).
-function comisionDePlanCentavos(plan: PlanId, ciclo: Ciclo, precioUnitarioCentavos: number): number {
+function comisionDePlanCentavos(plan: PlanComision, ciclo: Ciclo, precioUnitarioCentavos: number): number {
   if (ciclo === "anual") return Math.round(precioUnitarioCentavos * PORCENTAJE_ANUAL_VENDEDOR);
   if (plan === "core") return COMISION_VENDEDOR_CORE_CENTAVOS;
   return precioUnitarioCentavos;
@@ -1328,14 +1350,14 @@ async function procesarUpgradeVendedor(
   if (!referido.stripe_subscription_id) return;
 
   const stripe = getStripe();
-  let nuevo: { plan: PlanId; ciclo: Ciclo } | null = null;
+  let nuevo: { plan: PlanComision; ciclo: Ciclo } | null = null;
   let precioNuevo: number | null = null;
   try {
     const sub = await stripe.subscriptions.retrieve(referido.stripe_subscription_id);
     const ids = new Set(todosLosPriceIdsDePlanes());
     const itemPlan = sub.items.data.find((it) => ids.has(it.price.id));
     if (itemPlan) {
-      nuevo = planDesdePriceId(itemPlan.price.id);
+      nuevo = planComisionDePrice(itemPlan.price.id);
       precioNuevo = itemPlan.price.unit_amount ?? null;
     }
   } catch (err) {
@@ -1344,12 +1366,12 @@ async function procesarUpgradeVendedor(
   }
   if (!nuevo || precioNuevo == null) return;
 
-  const anterior = (esPlanValido(estadoCliente.plan_comisionado) ? estadoCliente.plan_comisionado : null) as PlanId | null;
+  const anterior = esPlanComision(estadoCliente.plan_comisionado) ? estadoCliente.plan_comisionado : null;
   // Cobro de add-ons, o un cambio que no es subida sobre lo ya comisionado.
-  if (!anterior || PLAN_RANK[nuevo.plan] <= PLAN_RANK[anterior]) return;
+  if (!anterior || RANGO_COMISION[nuevo.plan] <= RANGO_COMISION[anterior]) return;
 
   let precioAnterior: number | null = null;
-  const priceIdAnterior = priceIdPara(anterior, nuevo.ciclo);
+  const priceIdAnterior = anterior === "core_trading" ? priceIdCoreTrading(nuevo.ciclo) : priceIdPara(anterior, nuevo.ciclo);
   if (priceIdAnterior) {
     try {
       precioAnterior = (await stripe.prices.retrieve(priceIdAnterior)).unit_amount ?? null;
@@ -1400,7 +1422,7 @@ async function procesarUpgradeVendedor(
       comision_centavos: setenta,
       tipo_comision: esAnual ? "upgrade_unica" : "upgrade_setenta",
       // Una por plan destino — no choca con el UNIQUE (referred_id, tipo_comision, ciclo_numero).
-      ciclo_numero: PLAN_RANK[nuevo.plan],
+      ciclo_numero: cicloUpgrade(nuevo.plan),
     })
     .select("id")
     .single();
@@ -1448,7 +1470,7 @@ async function avanzarUpgradesVendedor(
         plan: u.a_plan,
         comision_centavos: monto,
         tipo_comision: "upgrade_treinta",
-        ciclo_numero: PLAN_RANK[u.a_plan as PlanId] ?? 0,
+        ciclo_numero: esPlanComision(u.a_plan) ? cicloUpgrade(u.a_plan) : 0,
       })
       .select("id")
       .single();

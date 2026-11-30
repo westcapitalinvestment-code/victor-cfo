@@ -13,6 +13,7 @@ import BonosOficinas from "./bonos-oficinas";
 import ResumenVendedor from "./resumen-vendedor";
 import MiEmbudo from "./mi-embudo";
 import BeneficioPlan from "./beneficio-plan";
+import SeguimientoHoy from "./seguimiento-hoy";
 import { PermisoCorreoCheck, PermisoCorreoFila, type EstadoPermisoCorreo } from "./permiso-correo";
 
 const SITE_URL = "https://www.victorcfo.com";
@@ -122,6 +123,10 @@ export default function SocioPortalPage() {
   const [qrUrl, setQrUrl] = useState<string | null>(null);
   const [copiado, setCopiado] = useState(false);
   const linkPersonal = codigoSocio ? `${SITE_URL}/registro?socio=${codigoSocio}` : "";
+  // Link de Trading (30 nov 2026): lleva a la página de Trading con tu código,
+  // para quien hace trading. El cliente queda en Core + Trading y conectado a ti.
+  const linkTrading = codigoSocio ? `${SITE_URL}/trading?socio=${codigoSocio}` : "";
+  const [copiadoTrading, setCopiadoTrading] = useState(false);
 
   useEffect(() => {
     if (!linkPersonal) {
@@ -166,6 +171,16 @@ export default function SocioPortalPage() {
       cancelado = true;
     };
   }, []);
+
+  async function copiarLinkTrading() {
+    try {
+      await navigator.clipboard.writeText(linkTrading);
+      setCopiadoTrading(true);
+      setTimeout(() => setCopiadoTrading(false), 2000);
+    } catch {
+      /* sin permiso de portapapeles: el link igual está visible */
+    }
+  }
 
   async function copiarLink() {
     try {
@@ -380,6 +395,20 @@ export default function SocioPortalPage() {
               )}
             </div>
           </div>
+
+          {/* Link de Trading (30 nov 2026): para personas que hacen trading. */}
+          <div className="vc-card mb-4 text-center">
+            <p className="text-sm font-medium">Tu link de Trading</p>
+            <p className="mt-0.5 text-xs text-muted">
+              Para personas que hacen trading: entran a la página de Trading y quedan en Core + Trading, conectadas a ti.
+            </p>
+            <p className="mt-1.5 break-all text-xs text-muted">{linkTrading}</p>
+            <button type="button" onClick={copiarLinkTrading} className="mt-2 rounded-pill border border-border px-3 py-1.5 text-sm font-medium">
+              {copiadoTrading ? "Copiado ✓" : "Copiar link de Trading"}
+            </button>
+          </div>
+
+          <SeguimientoHoy />
 
           {/* Resumen desplegable: debajo del QR para que enseñarlo no pase por los números */}
           <ResumenVendedor datos={datos} />
