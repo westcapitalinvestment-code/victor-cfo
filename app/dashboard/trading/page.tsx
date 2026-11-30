@@ -1289,7 +1289,13 @@ function TradingContenido() {
                   )}
                   {/* Video de instalación (30 nov 2026, pedido de Joel): los 4 pasos en 52 s. */}
                   <details className="mt-3" open={!cuenta?.last_sync_at}>
-                    <summary className="cursor-pointer text-sm font-medium text-teal">Mira cómo se hace (52 segundos)</summary>
+                    <summary
+                      className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg border-2 p-3"
+                      style={{ borderColor: "#D97706", background: "rgba(217,119,6,.1)" }}
+                    >
+                      <span className="text-sm font-semibold" style={{ color: "#B45309" }}>▶ Mira el video: cómo se instala en 52 segundos</span>
+                      <span style={{ color: "#B45309" }}>→</span>
+                    </summary>
                     <video
                       className="mt-2 max-h-[480px] w-auto rounded-lg border border-border"
                       src="/descargas/instalar-guardian.mp4"
