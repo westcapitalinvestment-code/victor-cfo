@@ -352,7 +352,12 @@ export const VICTOR_TOOLS: Anthropic.Tool[] = [
       "mandando el transaction_id de cada una (así recategoriza aunque ya tuviera categoría, que es justo el " +
       "caso de uso aquí). Si el total de coincidencias es alto, dile al usuario cuántas encontraste antes de " +
       "moverlas todas, por si alguna no debería incluirse (ej. un término muy genérico que también matchea " +
-      "otra cosa) — para patrones claros y específicos como un nombre de comercio, procede directo sin preguntar.",
+      "otra cosa) — para patrones claros y específicos como un nombre de comercio, procede directo sin preguntar. " +
+      "TAMBIÉN es la herramienta para preguntas puntuales del tipo '¿cuánto pagué de X en tal período?' " +
+      "(cargos bancarios, un suplidor, Uber, la luz, un cliente que me paga): manda desde/hasta y te devuelve " +
+      "el TOTAL de todas las coincidencias (salidas y entradas por separado) y el desglose por mes, aunque la " +
+      "lista de detalle venga cortada. Prueba varios términos si el banco lo escribe distinto. NUNCA digas que " +
+      "un período no está en la base de datos sin haberlo consultado con fechas.",
     input_schema: {
       type: "object",
       properties: {
@@ -362,6 +367,8 @@ export const VICTOR_TOOLS: Anthropic.Tool[] = [
           items: { type: "string" },
         },
         limite: { type: "number", description: "Cuántas transacciones traer como máximo. Si no se especifica, usa 80 (tope 200)." },
+        desde: { type: "string", description: "Opcional, YYYY-MM-DD: solo transacciones desde esa fecha." },
+        hasta: { type: "string", description: "Opcional, YYYY-MM-DD (inclusive)." },
       },
       required: ["terminos"],
     },
@@ -2412,13 +2419,22 @@ export async function executeVictorTool(
         ? Math.min(Number(input.limite), 200)
         : 80;
 
-      const filtroOr = terminos.map((t) => `description_raw.ilike.%${t}%`).join(",");
+      const filtroOr = terminos.map((t) => `description_raw.ilike.%${t.replace(/[%,()]/g, "")}%`).join(",");
+      // 30 nov 2026 (Joel): que VICTOR pueda contestar "¿cuánto pagué de X entre
+      // tal y tal fecha?" sin tope de las N más recientes.
+      const fechaValida = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.trim()) ? v.trim() : null);
+      const desdeBusqueda = fechaValida(input.desde);
+      const hastaBusqueda = fechaValida(input.hasta);
 
-      const { count: totalCoincidencias, error: countError } = await supabase
+      let consultaConteo = supabase
         .from("transactions")
         .select("id", { count: "exact", head: true })
         .eq("owner_id", ownerId)
+        .eq("es_duplicada", false)
         .or(filtroOr);
+      if (desdeBusqueda) consultaConteo = consultaConteo.gte("fecha", desdeBusqueda);
+      if (hastaBusqueda) consultaConteo = consultaConteo.lte("fecha", hastaBusqueda);
+      const { count: totalCoincidencias, error: countError } = await consultaConteo;
 
       if (countError) return { ok: false, message: `No se pudo contar las transacciones: ${countError.message}` };
 
@@ -2429,13 +2445,47 @@ export async function executeVictorTool(
         };
       }
 
-      const { data: encontradas, error } = await supabase
+      let consultaLista = supabase
         .from("transactions")
         .select("id, description_raw, amount, fecha, hacienda_category_id, plaid_account_id, manual_account_id")
         .eq("owner_id", ownerId)
-        .or(filtroOr)
-        .order("fecha", { ascending: false })
-        .limit(limite);
+        .eq("es_duplicada", false)
+        .or(filtroOr);
+      if (desdeBusqueda) consultaLista = consultaLista.gte("fecha", desdeBusqueda);
+      if (hastaBusqueda) consultaLista = consultaLista.lte("fecha", hastaBusqueda);
+      const { data: encontradas, error } = await consultaLista.order("fecha", { ascending: false }).limit(limite);
+
+      // Totales sobre TODAS las coincidencias (no solo la lista): salidas
+      // (amount > 0, convención Plaid) y entradas (amount < 0), y por mes.
+      let consultaTotales = supabase
+        .from("transactions")
+        .select("amount, fecha")
+        .eq("owner_id", ownerId)
+        .eq("es_duplicada", false)
+        .or(filtroOr);
+      if (desdeBusqueda) consultaTotales = consultaTotales.gte("fecha", desdeBusqueda);
+      if (hastaBusqueda) consultaTotales = consultaTotales.lte("fecha", hastaBusqueda);
+      const { data: paraTotales } = await consultaTotales.limit(5000);
+      let totalSalidas = 0;
+      let totalEntradas = 0;
+      const porMes = new Map<string, { salidas: number; entradas: number; n: number }>();
+      for (const t of paraTotales ?? []) {
+        const monto = Number(t.amount) || 0;
+        const mes = String(t.fecha).slice(0, 7);
+        const m = porMes.get(mes) ?? { salidas: 0, entradas: 0, n: 0 };
+        if (monto > 0) { totalSalidas += monto; m.salidas += monto; } else { totalEntradas += -monto; m.entradas += -monto; }
+        m.n += 1;
+        porMes.set(mes, m);
+      }
+      const r2 = (x: number) => Math.round(x * 100) / 100;
+      const resumenTotales =
+        `TOTALES de las ${totalCoincidencias} coincidencias${desdeBusqueda ? ` desde ${desdeBusqueda}` : ""}${hastaBusqueda ? ` hasta ${hastaBusqueda}` : ""}: ` +
+        `salidas $${r2(totalSalidas)} · entradas $${r2(totalEntradas)}.\nPor mes: ` +
+        Array.from(porMes.entries())
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([mes, m]) => `${mes}: ${m.n} mov., salidas $${r2(m.salidas)}${m.entradas ? `, entradas $${r2(m.entradas)}` : ""}`)
+          .join(" | ") +
+        "\n\n";
 
       if (error) return { ok: false, message: `No se pudo buscar las transacciones: ${error.message}` };
 
@@ -2457,7 +2507,7 @@ export async function executeVictorTool(
       const lista = (encontradas ?? [])
         .map((t) => {
           const categoriaActual = t.hacienda_category_id ? nombrePorCategoriaId.get(t.hacienda_category_id) ?? "categoría desconocida" : "sin categoría";
-          return `- [${t.id}] "${t.description_raw}" · $${Math.abs(Number(t.amount))} · ${t.fecha} · cuenta: ${origenes.get(t.id) ?? "origen desconocido"} · actualmente: ${categoriaActual}`;
+          return `- [${t.id}] "${t.description_raw}" · ${Number(t.amount) < 0 ? "entrada" : "salida"} $${Math.abs(Number(t.amount))} · ${t.fecha} · cuenta: ${origenes.get(t.id) ?? "origen desconocido"} · actualmente: ${categoriaActual}`;
         })
         .join("\n");
 
@@ -2469,8 +2519,9 @@ export async function executeVictorTool(
       return {
         ok: true,
         message:
+          resumenTotales +
           `${encontradas?.length ?? 0} transacción(es) encontrada(s) (de ${totalCoincidencias} en total) que contienen ${terminos.map((t) => `"${t}"`).join(", ")}:\n${lista}${avisoTotal}\n\n` +
-          `Recategoriza todas de una vez con UNA sola llamada a categorizar_transacciones_lote, mandando el transaction_id de cada una y el nombre EXACTO de la categoría destino — esto funciona aunque ya tuvieran otra categoría asignada.`,
+          `Si el usuario pidió moverlas de categoría, recategoriza todas de una vez con UNA sola llamada a categorizar_transacciones_lote, mandando el transaction_id de cada una y el nombre EXACTO de la categoría destino — esto funciona aunque ya tuvieran otra categoría asignada.`,
       };
     }
 
