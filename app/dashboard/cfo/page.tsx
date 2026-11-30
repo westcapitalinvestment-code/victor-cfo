@@ -63,7 +63,7 @@ export default async function CfoPage() {
   ] = await Promise.all([
     admin
       .from("users")
-      .select("id, full_name, email, plan, plan_status, es_contable, is_demo, created_at, cancelled_at, cancellation_reason, cancellation_comment")
+      .select("id, full_name, email, plan, plan_status, es_contable, is_demo, created_at, cancelled_at, cancellation_reason, cancellation_comment, registro_trading, trading_activo")
       .order("created_at", { ascending: false }),
     admin.from("uso_ia_mensual").select("owner_id, costo_centavos"),
     admin
@@ -450,6 +450,7 @@ export default async function CfoPage() {
           email: u.email,
           plan: u.plan ?? "core",
           planStatus: u.plan_status,
+          conTrading: !!(u.registro_trading || u.trading_activo),
           creadoEn: u.created_at,
           gastoIaCentavos: costoIaPorUsuarioCentavos.get(u.id) ?? 0,
         }))}

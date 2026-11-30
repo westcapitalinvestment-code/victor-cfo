@@ -16,6 +16,7 @@ export type UsuarioFila = {
   email: string;
   plan: string;
   planStatus: string | null;
+  conTrading?: boolean;
   creadoEn: string | null;
   gastoIaCentavos: number;
   esContable?: boolean;
@@ -117,7 +118,7 @@ export default function UsuariosPanel({ usuarios, defaultAbierto = false }: { us
                           <p className="truncate">{u.nombre || "Sin nombre"}</p>
                           <p className="truncate text-[11px] text-muted">{u.email}</p>
                         </td>
-                        <td className="py-2 pr-2">{u.esContable ? "—" : PLAN_LABEL[u.plan] ?? u.plan}</td>
+                        <td className="py-2 pr-2">{u.esContable ? "—" : u.plan === "core" && u.conTrading ? "Core + Trading" : PLAN_LABEL[u.plan] ?? u.plan}</td>
                         <td className={`py-2 pr-2 ${estado.clase}`}>{estado.texto}</td>
                         <td className="py-2 pr-2 text-muted">{fmtFecha(u.creadoEn)}</td>
                         <td className="py-2 pr-2 text-right">{fmt(u.gastoIaCentavos / 100)}</td>

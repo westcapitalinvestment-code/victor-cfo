@@ -7,6 +7,10 @@ import { createAdminClient } from "@/lib/supabase/admin";
 const resend = process.env.RESEND_API_KEY ? new Resend(process.env.RESEND_API_KEY) : null;
 
 export async function avisarNuevoRegistro(userId: string, trading: boolean): Promise<void> {
+  // Marca para el panel de Ops ("Core + Trading"), aunque no haya Resend.
+  if (trading) {
+    await createAdminClient().from("users").update({ registro_trading: true }).eq("id", userId);
+  }
   if (!resend) return;
   const { data: u } = await createAdminClient()
     .from("users")
