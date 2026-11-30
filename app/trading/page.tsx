@@ -115,6 +115,12 @@ export default function TradingLanding() {
   const [href, setHref] = useState("/registro?plan=core&ciclo=mensual&trading=1");
   const [planHref, setPlanHref] = useState("/trading/plan");
   const [malDia, setMalDia] = useState(false);
+  const [fijo, setFijo] = useState(false);
+  useEffect(() => {
+    const alBajar = () => setFijo(window.scrollY > 500);
+    window.addEventListener("scroll", alBajar, { passive: true });
+    return () => window.removeEventListener("scroll", alBajar);
+  }, []);
   useEffect(() => {
     marcarCookieTradingCliente();
     marcarEmbudo("vista_trading");
@@ -170,8 +176,21 @@ export default function TradingLanding() {
       }}
     >
       <style dangerouslySetInnerHTML={{ __html: FUENTES_CSS }} />
-      <div className="mx-auto max-w-6xl px-5 py-8 md:py-10">
-        <header className="mb-14 flex items-center justify-between md:mb-20">
+      {/* Botón fijo abajo en el celular (30 nov 2026), aparece al bajar. */}
+      {fijo && (
+        <div className="fixed inset-x-0 bottom-0 z-50 border-t border-white/10 bg-[#07090D]/95 px-4 py-3 backdrop-blur md:hidden">
+          <Link
+            href={href}
+            onClick={() => marcarEmbudo("clic_cta_trading")}
+            className="flex w-full items-center justify-center gap-2 rounded-full bg-[#19E68C] py-3 text-base font-bold text-[#07090D]"
+          >
+            Pruébalo 7 días <span aria-hidden>→</span>
+          </Link>
+          <p className="mt-1 text-center text-[11px] text-[#7D8A96]">Sin tarjeta · cancelas cuando quieras</p>
+        </div>
+      )}
+      <div className="mx-auto max-w-6xl px-5 pb-24 pt-6 md:py-10">
+        <header className="mb-8 flex items-center justify-between md:mb-20">
           <Link href="/" className="flex items-center gap-3">
             <img src="/victor-avatar.png" width={36} height={36} alt="VICTOR" className="rounded-full bg-white" />
             <span className="flex flex-col leading-tight">
@@ -185,17 +204,17 @@ export default function TradingLanding() {
         </header>
 
         {/* 1. GANCHO */}
-        <section className="mb-24 grid items-center gap-12 md:mb-32 md:grid-cols-[1.15fr_1fr]">
+        <section className="mb-20 grid items-center gap-10 md:mb-32 md:grid-cols-[1.15fr_1fr]">
           <div>
             <Etiqueta>Trading con disciplina · MT5</Etiqueta>
             {malDia ? (
               <>
-                <h1 className="mb-5 text-5xl font-bold leading-[0.95] tracking-tight md:text-7xl">
+                <h1 className="mb-4 text-4xl font-bold leading-[0.98] tracking-tight md:mb-5 md:text-7xl">
                   ¿Un mal día te borra la semana?
                   <br />
                   <span className="text-[#19E68C]">VICTOR te frena antes del trade de revancha.</span>
                 </h1>
-                <p className="mb-8 max-w-xl text-lg text-[#C9D2DA] md:text-xl">
+                <p className="mb-6 max-w-xl text-lg text-[#C9D2DA] md:mb-8 md:text-xl">
                   Tu stop, tu lote y tu límite del día, puestos solos en MT5. Como una prop firm, pero en tu cuenta.
                 </p>
               </>
@@ -203,18 +222,15 @@ export default function TradingLanding() {
               <>
                 {/* 24 nov 2026 (Joel): fuera "Deja de pagar cuentas de fondeo"; que se
                     vea como inversión y disciplina, algo que la gente recomiende. */}
-                <h1 className="mb-5 text-5xl font-bold leading-[0.95] tracking-tight md:text-7xl">
+                <h1 className="mb-4 text-4xl font-bold leading-[0.98] tracking-tight md:mb-5 md:text-7xl">
                   Conviértete en inversionista.
                   <br />
                   <span className="text-[#19E68C]">Maneja tu trading como un negocio.</span>
                 </h1>
-                <p className="mb-4 max-w-xl text-lg text-[#C9D2DA] md:text-xl">
-                  La riqueza en el trading no viene de un gran trade, viene de trades bien manejados. Toma ventaja como lo hacen los profesionales: con reglas
-                  claras, riesgo controlado y números que se revisan cada semana. Para tu retiro, la vida que quieres vivir y tu legado.
-                </p>
-                <p className="mb-8 max-w-xl text-lg text-[#C9D2DA] md:text-xl">
-                  Los grandes no ganan todos los trades: <b className="text-[#F2F5F7]">pierden poco cuando pierden.</b> VICTOR aplica tu plan en MT5 y revisa tus
-                  números contigo, como lo haría un CFO.
+                {/* 30 nov 2026: en el celular el botón quedaba muy abajo (99% se iba sin
+                    tocarlo). Arriba va una sola línea; el texto largo pasa debajo del botón. */}
+                <p className="mb-6 max-w-xl text-lg text-[#C9D2DA] md:mb-8 md:text-xl">
+                  VICTOR aplica tu plan en MT5: calcula tu lote, pone tu stop y te frena en tu límite del día.
                 </p>
               </>
             )}
@@ -223,6 +239,23 @@ export default function TradingLanding() {
                 "gratis" (huele a truco). Se aclara que es para MT5. */}
             {botonRegistro("Comienza ahora")}
             <p className="mt-3 text-sm text-[#C9D2DA]">Prueba 7 días · sin tarjeta · cancelas cuando quieras</p>
+            <div className={`${jb.className} mt-4 flex flex-wrap gap-2 text-[11px] font-bold`}>
+              {["Tu capital se queda en tu broker", "Tú decides cada trade"].map((x) => (
+                <span key={x} className="rounded-full border border-[#19E68C]/40 bg-[#19E68C]/5 px-3 py-1 text-[#19E68C]">
+                  ✓ {x}
+                </span>
+              ))}
+            </div>
+            {!malDia && <div className="mt-8">
+                <p className="mb-4 max-w-xl text-base text-[#C9D2DA] md:text-lg">
+                  La riqueza en el trading no viene de un gran trade, viene de trades bien manejados. Toma ventaja como lo hacen los profesionales: con reglas
+                  claras, riesgo controlado y números que se revisan cada semana. Para tu retiro, la vida que quieres vivir y tu legado.
+                </p>
+                <p className="max-w-xl text-base text-[#C9D2DA] md:text-lg">
+                  Los grandes no ganan todos los trades: <b className="text-[#F2F5F7]">pierden poco cuando pierden.</b> VICTOR aplica tu plan en MT5 y revisa tus
+                  números contigo, como lo haría un CFO.
+                </p>
+            </div>}
             <p className={`${jb.className} mt-4 max-w-xl text-xs leading-relaxed text-[#7D8A96]`}>
               Para MetaTrader 5 (Windows, Mac o VPS). ¿Estás en el celular? Crea tu cuenta ahora y lo conectas después desde tu computadora.
             </p>
