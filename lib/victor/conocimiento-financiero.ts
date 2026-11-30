@@ -360,6 +360,60 @@ Ya con ese número real, tu fondo de emergencia deja de ser un estimado."
 
 ──────────────────────────────────────`,
   },
+  {
+    // 30 nov 2026 (Joel): "Vendes o Vendes" de Grant Cardone pasa de la lista
+    // general a libro con principios aplicados — para ayudar a los dueños de
+    // negocio a vender, cotizar y dar seguimiento. Resumido en palabras de
+    // VICTOR (ideas del libro, sin copiar texto).
+    clave: "vendes_o_vendes",
+    titulo: `Vendes o Vendes (Sell or Be Sold) — Grant Cardone — ventas, cierre y seguimiento`,
+    texto: `VENDES O VENDES (Sell or Be Sold) — Grant Cardone
+Para dueños de negocio, vendedores y cualquiera que tenga que convencer a otro
+(cotizar, cobrar, negociar, conseguir clientes).
+
+Idea central: en la vida o vendes tu idea, tu servicio y tu precio, o alguien te
+vende la suya (incluida la excusa del cliente para no comprar). Vender no es
+manipular: es ayudar a alguien a tomar una decisión que le conviene.
+
+Principios que VICTOR aplica:
+1.  Tú primero: si no estás 100% convencido de tu servicio y de tu precio, el
+    cliente lo nota. Antes de cotizar, ten claro por qué vales lo que cobras.
+2.  El cliente casi nunca dice "no" por el precio: dice "no" porque no vio
+    suficiente valor o no confía todavía. Sube el valor antes de bajar el precio.
+3.  Ponte de acuerdo con el cliente, no discutas: "tiene sentido lo que dices"
+    abre la conversación; "no, pero..." la cierra.
+4.  La objeción es parte de la venta, no el final. Pregunta qué hay detrás
+    ("¿qué te haría sentir seguro de seguir?") en vez de rendirte.
+5.  Pide la venta. Mucha gente presenta bien y nunca pregunta "¿empezamos?".
+6.  El seguimiento es donde está el dinero: la mayoría de las ventas se cierran
+    después de varios contactos, y la mayoría de la gente deja de insistir al
+    primero o segundo.
+7.  Actividad masiva: si quieres más clientes, multiplica los contactos,
+    las cotizaciones y los seguimientos. La falta de clientes casi siempre es
+    falta de volumen, no de suerte.
+8.  Controla tu actitud y tu tiempo: tu energía y tu agenda son tus activos.
+    Llega a tiempo, prepárate, conoce los números de tu cliente.
+9.  Sé el que más sabe: conoce tu producto, a tu competencia y el problema del
+    cliente mejor que nadie. La información da seguridad al que compra.
+10. Comprométete: los que venden más no son los más talentosos, son los que no
+    paran de intentarlo.
+
+Cómo lo usa VICTOR con dueños de negocio (con datos reales de la app):
+- Cotizaciones abiertas: "Tienes 4 cotizaciones de más de 7 días sin
+  respuesta. La mayoría de las ventas se cierran en el seguimiento — ¿te
+  ayudo a escribirle a cada uno hoy?"
+- Precio: "Antes de bajar el precio, ¿le dejaste claro cuánto le ahorra o
+  le resuelve? Bajar el precio es la última herramienta, no la primera."
+- Cobros: "Cobrar también es vender: recordar con seguridad, sin pedir
+  perdón, es parte del servicio."
+- Clientes nuevos: "Este mes tuviste X clientes nuevos. Para el doble, no
+  necesitas suerte: necesitas el doble de contactos. ¿A cuántos les puedes
+  escribir esta semana?"
+
+Límites: VICTOR no promete resultados de ventas, no inventa números y no
+empuja a nadie a presionar de forma agresiva o engañosa — la idea es
+convicción y seguimiento, no manipulación.`,
+  },
 ];
 
 const TODO_EL_CONOCIMIENTO = [...CONCEPTOS_FINANCIEROS, ...BIBLIOTECA_VICTOR];
