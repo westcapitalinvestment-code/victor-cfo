@@ -439,7 +439,10 @@ export const VICTOR_TOOLS: Anthropic.Tool[] = [
           type: "string",
           description: "Nombre (o parte) de la cuenta a buscar, tal como el usuario la mencionó — ej. 'Flexicuenta Negocio BPPR', 'BPPR', 'Apple Card'.",
         },
-        limite: { type: "number", description: "Cuántas transacciones traer como máximo, más recientes primero. Si no se especifica, usa 40 (tope 150)." },
+        limite: { type: "number", description: "Cuántas transacciones traer como máximo, más recientes primero. Si no se especifica, usa 40 (tope 150; con fecha_desde/fecha_hasta o texto, tope 500)." },
+        fecha_desde: { type: "string", description: "Opcional, YYYY-MM-DD. Úsalo para analizar meses anteriores (ej. junio: fecha_desde 2026-06-01, fecha_hasta 2026-06-30). El historial de Plaid puede llegar a enero o antes: NUNCA digas que un mes no está en la base de datos sin haberlo consultado con fechas." },
+        fecha_hasta: { type: "string", description: "Opcional, YYYY-MM-DD (inclusive)." },
+        texto: { type: "string", description: "Opcional: filtra por texto en la descripción (ej. 'fee', 'cargo', 'ACH'). Para cargos bancarios prueba varios: 'fee', 'cargo', 'svc'. En BPPR, 'CARGO EFT PAGADO SF' / 'PAGADO POR FND' son cargos por pagar sin fondos (sobregiro)." },
       },
       required: ["nombre_cuenta"],
     },
@@ -2687,7 +2690,19 @@ export async function executeVictorTool(
       const nombreCuenta = typeof input.nombre_cuenta === "string" ? input.nombre_cuenta.trim() : "";
       if (!nombreCuenta) return { ok: false, message: "Falta el nombre de la cuenta a buscar." };
 
-      const limite = Number.isFinite(Number(input.limite)) && Number(input.limite) > 0 ? Math.min(Number(input.limite), 150) : 40;
+      // 30 nov 2026: Joel pidió los cargos bancarios de junio y julio y VICTOR
+      // dijo que "no estaban en la base de datos" — sí estaban (la cuenta tiene
+      // historial desde enero), pero esta herramienta solo traía las N más
+      // recientes. Ahora acepta rango de fechas y filtro de texto.
+      const fechaOk = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}$/.test(v.trim()) ? v.trim() : null);
+      const fechaDesde = fechaOk(input.fecha_desde);
+      const fechaHasta = fechaOk(input.fecha_hasta);
+      const textoFiltro = typeof input.texto === "string" ? input.texto.trim().replace(/[%,()]/g, "") : "";
+      const conFiltro = !!(fechaDesde || fechaHasta || textoFiltro);
+      const limite =
+        Number.isFinite(Number(input.limite)) && Number(input.limite) > 0
+          ? Math.min(Number(input.limite), conFiltro ? 500 : 150)
+          : conFiltro ? 500 : 40;
 
       const [{ data: plaidMatches }, { data: manualMatches }] = await Promise.all([
         supabase
@@ -2739,18 +2754,26 @@ export async function executeVictorTool(
         .filter(Boolean)
         .join(",");
 
-      const { data: transacciones, error } = await supabase
+      let consultaTx = supabase
         .from("transactions")
         .select("id, description_raw, amount, fecha, hacienda_category_id, plaid_account_id, manual_account_id, origen")
         .eq("owner_id", ownerId)
-        .or(filtroOr)
-        .order("fecha", { ascending: false })
-        .limit(limite);
+        .or(filtroOr);
+      if (fechaDesde) consultaTx = consultaTx.gte("fecha", fechaDesde);
+      if (fechaHasta) consultaTx = consultaTx.lte("fecha", fechaHasta);
+      if (textoFiltro) consultaTx = consultaTx.ilike("description_raw", `%${textoFiltro}%`);
+      const { data: transacciones, error } = await consultaTx.order("fecha", { ascending: false }).limit(limite);
 
       if (error) return { ok: false, message: `No se pudo consultar las transacciones de esa cuenta: ${error.message}` };
 
       const cuentasEncontradas = [...(plaidMatches ?? []).map((c) => c.nickname || c.name), ...(manualMatches ?? []).map((c) => c.name)];
 
+      if ((!transacciones || transacciones.length === 0) && conFiltro) {
+        return {
+          ok: true,
+          message: `La cuenta (${cuentasEncontradas.join(", ")}) no tiene transacciones${fechaDesde ? ` desde ${fechaDesde}` : ""}${fechaHasta ? ` hasta ${fechaHasta}` : ""}${textoFiltro ? ` que digan "${textoFiltro}"` : ""}. Prueba otro texto o rango antes de concluir que no hay nada.`,
+        };
+      }
       if (!transacciones || transacciones.length === 0) {
         return {
           ok: true,
