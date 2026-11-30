@@ -1287,13 +1287,13 @@ function TradingContenido() {
                   ) : (
                     <p className="mt-1 text-sm text-muted">Una sola vez, unos 3 minutos.</p>
                   )}
-                  {/* Video de instalación (30 nov 2026, pedido de Joel): los 4 pasos en 52 s. */}
+                  {/* Video de instalación (30 nov 2026, pedido de Joel): los 4 pasos en 57 s. */}
                   <details className="mt-3" open={!cuenta?.last_sync_at}>
                     <summary
                       className="flex cursor-pointer list-none items-center justify-between gap-2 rounded-lg border-2 p-3"
                       style={{ borderColor: "#D97706", background: "rgba(217,119,6,.1)" }}
                     >
-                      <span className="text-sm font-semibold" style={{ color: "#B45309" }}>▶ Mira el video: cómo se instala en 52 segundos</span>
+                      <span className="text-sm font-semibold" style={{ color: "#B45309" }}>▶ Mira el video: cómo se instala en 57 segundos</span>
                       <span style={{ color: "#B45309" }}>→</span>
                     </summary>
                     <video
@@ -1315,7 +1315,7 @@ function TradingContenido() {
                       <b>2.</b> En MT5: <b>Herramientas → Opciones → Asesores Expertos</b>. Marca <b>Permitir WebRequest</b> y agrega <b>https://www.victorcfo.com</b>.
                     </li>
                     <li>
-                      <b>3.</b> Activa el botón <b>Algo Trading</b> (verde). Arrastra <b>VictorGuard</b> a cualquier gráfico y dale <b>Aceptar</b>. Te sale un código de 6 números.
+                      <b>3.</b> Activa el botón <b>Algo Trading</b> (verde). Abre el <b>Navegador</b> (<b>Ver → Navegador</b> o <b>Ctrl+N</b>; en inglés View → Navigator), despliega <b>Asesores Expertos</b> y arrastra <b>VictorGuard</b> a cualquier gráfico. Dale <b>Aceptar</b>. Te sale un código de 6 números.
                     </li>
                     <li>
                       <b>4.</b> Escribe ese código aquí:
