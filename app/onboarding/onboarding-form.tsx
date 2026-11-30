@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { fbqTrack } from "@/lib/fbpixel";
+import { leerCookieTradingCliente } from "@/lib/trading-plan";
 
 export default function OnboardingForm({ initialFullName }: { initialFullName: string }) {
   const router = useRouter();
@@ -87,7 +88,9 @@ export default function OnboardingForm({ initialFullName }: { initialFullName: s
       return;
     }
 
-    router.push("/dashboard");
+    // Quien vino por /trading va directo a Trading (30 nov 2026): antes caía en
+    // el Home de finanzas y tenía que buscar dónde bajar el guardián.
+    router.push(leerCookieTradingCliente() ? "/dashboard/trading" : "/dashboard");
     router.refresh();
   }
 
