@@ -267,7 +267,11 @@ function RegistroForm() {
     if (refId) params.set("ref", refId);
     if (socioEfectivo) params.set("socio", socioEfectivo);
     if (esGratis) params.set("gratis", "true");
-    if (!esGratis && !verPlanes && !esTrading && !esReferido) params.set("prueba", "1");
+    // 30 nov 2026: antes excluía Trading (!esTrading) y quien entraba por la
+    // pantalla "Pruébalo 7 días" de /trading caía en completar-pago con precios
+    // y "Continuar al pago" en vez de arrancar la prueba sola — así se fue el
+    // primer registro de trading por Google. Ahora Trading arranca igual.
+    if (!esGratis && !verPlanes && !esReferido) params.set("prueba", "1");
     // El teléfono NO va en la URL (quedaría en logs/historial): viaja en una
     // cookie de 15 min que /auth/callback lee y borra.
     if (telefonoValido) {
@@ -314,7 +318,7 @@ function RegistroForm() {
           // sesión todavía), /registro/completar-pago los lee de aquí para
           // no perder lo que la persona eligió.
           ...(esGratis ? {} : { plan_elegido: planEscogido, ciclo_elegido: ciclo }),
-          ...(!esGratis && !verPlanes && !esTrading && !esReferido ? { prueba_simple: "true" } : {}),
+          ...(!esGratis && !verPlanes && !esReferido ? { prueba_simple: "true" } : {}),
           ...(refId ? { ref_id: refId } : {}),
           ...(socioEfectivo ? { socio_codigo: socioEfectivo } : {}),
           ...(telefonoValido ? { telefono: telefonoDigitos } : {}),
