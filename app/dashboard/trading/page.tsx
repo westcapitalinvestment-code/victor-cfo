@@ -1287,6 +1287,18 @@ function TradingContenido() {
                   ) : (
                     <p className="mt-1 text-sm text-muted">Una sola vez, unos 3 minutos.</p>
                   )}
+                  {/* Video de instalación (30 nov 2026, pedido de Joel): los 4 pasos en 52 s. */}
+                  <details className="mt-3" open={!cuenta?.last_sync_at}>
+                    <summary className="cursor-pointer text-sm font-medium text-teal">Mira cómo se hace (52 segundos)</summary>
+                    <video
+                      className="mt-2 max-h-[480px] w-auto rounded-lg border border-border"
+                      src="/descargas/instalar-guardian.mp4"
+                      poster="/descargas/instalar-guardian.jpg"
+                      controls
+                      playsInline
+                      preload="none"
+                    />
+                  </details>
                   <ol className="mt-3 flex flex-col gap-3 text-[15px]">
                     <li>
                       <b>1.</b>{" "}
