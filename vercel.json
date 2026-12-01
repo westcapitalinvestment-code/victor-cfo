@@ -13,7 +13,11 @@
       "schedule": "0 13 * * *"
     },
     {
-      "path": "/api/cron/facturas-recurrentes",
+      "path": "/api/cron/facturas-recurrentes?fase=generar",
+      "schedule": "5 4 * * *"
+    },
+    {
+      "path": "/api/cron/facturas-recurrentes?fase=enviar",
       "schedule": "0 11 * * *"
     },
     {

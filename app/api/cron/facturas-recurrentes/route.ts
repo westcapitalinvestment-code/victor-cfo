@@ -23,6 +23,15 @@ import { sendInvoiceEmail } from "@/lib/email";
 // es posible hoy — el botón "Reenviar" abre un link wa.me que necesita que
 // una persona lo confirme, no hay integración real de WhatsApp Business API.
 //
+// Dos fases (1 dic 2026, pedido de Joel: "que salgan tan pronto cambie el
+// día" para poder revisarlas antes de que el cliente las vea):
+//   ?fase=generar → 12:05 AM hora PR. Crea las facturas del día como
+//                   BORRADOR, sin mandar nada. El dueño las puede editar.
+//   ?fase=enviar  → 7:00 AM hora PR. Manda por email las que siguen en
+//                   borrador (las que el dueño ya envió o editó y envió no se
+//                   tocan) y, de paso, genera y manda cualquiera que faltara.
+//   sin fase      → comportamiento de antes (genera y manda en una vez).
+//
 // Misma protección que los otros crons: header Authorization con
 // CRON_SECRET, cliente admin porque itera TODOS los usuarios sin sesión.
 export const maxDuration = 300;
@@ -49,6 +58,39 @@ export async function GET(req: NextRequest) {
 
   const supabase = createAdminClient();
   const hoyISO = fechaHoyPR();
+  const fase = req.nextUrl.searchParams.get("fase");
+  const mandarEmails = fase !== "generar";
+
+  // Fase "enviar": primero las que la fase "generar" dejó en borrador hoy.
+  let enviadasPendientes = 0;
+  if (fase === "enviar") {
+    const { data: pendientes } = await supabase
+      .from("invoices")
+      .select("id, numero, fecha_vencimiento, clients(name, email, portal_token), business_entities(name, email, stripe_connect_charges_enabled)")
+      .not("factura_padre_id", "is", null)
+      .eq("estado", "borrador")
+      .eq("fecha_emision", hoyISO);
+    for (const f of pendientes ?? []) {
+      const cli = Array.isArray(f.clients) ? f.clients[0] : f.clients;
+      const ent = Array.isArray(f.business_entities) ? f.business_entities[0] : f.business_entities;
+      if (!cli?.email) continue;
+      const r = await sendInvoiceEmail({
+        clientEmail: cli.email,
+        clientName: cli.name ?? null,
+        entityName: ent?.name ?? null,
+        invoiceId: f.id,
+        invoiceNumber: f.numero,
+        dueDate: f.fecha_vencimiento,
+        cobroTarjetaDisponible: !!ent?.stripe_connect_charges_enabled,
+        replyToEmail: ent?.email ?? null,
+        portalUrl: cli.portal_token ? `https://www.victorcfo.com/portal-cliente/${cli.portal_token}` : null,
+      });
+      if (r.sent) {
+        await supabase.from("invoices").update({ estado: "enviada" }).eq("id", f.id);
+        enviadasPendientes++;
+      }
+    }
+  }
 
   const { data: plantillas, error: plantillasError } = await supabase
     .from("invoices")
@@ -154,7 +196,7 @@ export async function GET(req: NextRequest) {
       const entidadJoin = Array.isArray(p.business_entities) ? p.business_entities[0] : p.business_entities;
       const clienteEmail = clienteJoin?.email;
       let envioResultado: { intentado: boolean; enviado: boolean; razon?: string } = { intentado: false, enviado: false };
-      if (clienteEmail) {
+      if (clienteEmail && mandarEmails) {
         const resultadoEmail = await sendInvoiceEmail({
           clientEmail: clienteEmail,
           clientName: clienteJoin?.name ?? null,
@@ -179,5 +221,5 @@ export async function GET(req: NextRequest) {
     }
   }
 
-  return NextResponse.json({ ok: true, generadas, resultados });
+  return NextResponse.json({ ok: true, fase: fase ?? "completa", generadas, enviadasPendientes, resultados });
 }
