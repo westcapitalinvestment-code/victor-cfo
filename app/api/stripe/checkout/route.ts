@@ -3,6 +3,7 @@ import { createClient } from "@/lib/supabase/server";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { getStripe, priceIdPara, priceIdCoreTrading, esPlanValido, esCicloValido } from "@/lib/stripe";
 import { COOKIE_TRADING } from "@/lib/trading-plan";
+import { sendWelcomeEmail } from "@/lib/email";
 
 // Crea una Stripe Checkout Session y devuelve la URL a la que hay que
 // mandar al usuario. Se usa en dos momentos distintos: (1) justo después
@@ -212,6 +213,73 @@ export async function POST(req: NextRequest) {
     // al terminar no la agregó, cancela solo. El mes gratis de referidos sigue
     // pidiendo tarjeta. Durante la prueba la IA tiene tope de $7 (lib/limites-ia).
     const sinTarjeta = trialDias > 0 && !esReferidoConTrial;
+
+    // Prueba DIRECTA, sin pasar por Stripe Checkout (1 dic 2026, Joel: "se
+    // supone que una persona pueda entrar de una vez con lo que se le
+    // promete"). La página de Stripe era un paso más donde la gente se iba
+    // (registros del 30 nov y 1 dic quedaron incompletos). Como la prueba no
+    // pide tarjeta, se crea la suscripción en prueba aquí mismo y la cuenta
+    // queda activa al instante, igual que haría el webhook de
+    // checkout.session.completed. Al terminar la prueba sin tarjeta, Stripe la
+    // cancela sola. Las altas con cobro siguen por Checkout (abajo).
+    if (sinTarjeta) {
+      const stripe = getStripe();
+      let customerId = perfil?.stripe_customer_id || null;
+      if (!customerId) {
+        const cliente = await stripe.customers.create(
+          { email: user.email ?? undefined, metadata: { supabase_user_id: user.id } },
+          { idempotencyKey: `cliente-prueba-${user.id}` }
+        );
+        customerId = cliente.id;
+      }
+      const sub = await stripe.subscriptions.create(
+        {
+          customer: customerId,
+          items: [{ price: priceId }],
+          trial_period_days: trialDias,
+          trial_settings: { end_behavior: { missing_payment_method: "cancel" } },
+          payment_settings: { save_default_payment_method: "on_subscription" },
+          metadata: { supabase_user_id: user.id, plan, plan_elegido: planPedido, ciclo, ...(conTrading ? { trading: "1" } : {}), ...(pruebaEnPro ? { prueba_pro: "1" } : {}) },
+        },
+        { idempotencyKey: `prueba-${user.id}-${priceId}` }
+      );
+
+      const item = sub.items?.data?.[0] as unknown as { current_period_start?: number; current_period_end?: number } | undefined;
+      const datos: Record<string, unknown> = {
+        stripe_customer_id: customerId,
+        stripe_subscription_id: sub.id,
+        plan_status: "active",
+        plan: pruebaEnPro ? "pro" : plan,
+        prueba_hasta: sub.trial_end ? new Date(sub.trial_end * 1000).toISOString() : null,
+        firma_gracia_hasta: null,
+        firma_liberado_de_id: null,
+      };
+      if (conTrading) {
+        datos.trading_incluido = true;
+        datos.trading_activo = true;
+      }
+      if (item?.current_period_start && item?.current_period_end) {
+        datos.ciclo_inicio = new Date(item.current_period_start * 1000).toISOString().slice(0, 10);
+        datos.ciclo_fin = new Date(item.current_period_end * 1000).toISOString().slice(0, 10);
+      }
+      await supabaseAdmin.from("users").update(datos).eq("id", user.id);
+
+      if (idsCreditosCanjeados.length > 0) {
+        await supabaseAdmin.from("referral_rewards").update({ redeemed_at: new Date().toISOString() }).in("id", idsCreditosCanjeados);
+      }
+
+      try {
+        const { data: u } = await supabaseAdmin.from("users").select("email, full_name, plan").eq("id", user.id).maybeSingle();
+        if (u?.email) {
+          await sendWelcomeEmail({ toEmail: u.email, toName: u.full_name, plan: (u.plan as "core" | "pro" | "proplus") ?? "core" });
+        }
+      } catch (err) {
+        console.error("No se pudo enviar el correo de bienvenida de la prueba:", err);
+      }
+
+      return NextResponse.json({ url: `${origin}${returnTo}${separadorReturn}pago=exitoso`, directo: true });
+    }
+
     const session = await getStripe().checkout.sessions.create({
       mode: "subscription",
       line_items: [{ price: priceId, quantity: 1 }],
