@@ -151,6 +151,43 @@ const responder = (c: ComentarioMeta, texto: string) =>
 const darLike = (c: ComentarioMeta): Promise<{ ok: boolean; error?: string }> => (c.plataforma === "instagram" ? Promise.resolve({ ok: true }) : graph(`${c.commentId}/likes`, {}));
 const ocultarComentario = (c: ComentarioMeta) => (c.plataforma === "instagram" ? graph(c.commentId, { hide: "true" }) : graph(c.commentId, { is_hidden: "true" }));
 
+// ── Palabras clave → mensaje privado (30 nov 2026, pedido de Joel) ──
+// Si alguien comenta la palabra clave de un post ("Comenta GUARDIÁN y te lo
+// envío"), VICTOR contesta en público y le manda UN mensaje privado (Meta
+// permite una respuesta privada por comentario, dentro de 7 días). Necesita
+// pages_messaging (Facebook) e instagram_manage_messages (Instagram) en el
+// token de la página. Si el privado falla, deja el link en público.
+// Para una palabra nueva, añade una entrada aquí (en mayúsculas y sin acentos).
+const PALABRAS_CLAVE: Record<string, { publico: string; privado: string; publicoSinPrivado: string }> = {
+  GUARDIAN: {
+    publico: "¡Listo! Te lo envié por mensaje privado 📩",
+    privado:
+      "¡Hola! 👋 Aquí tienes el video de cómo se instala el Guardián en MetaTrader 5 (57 segundos):\n" +
+      "https://victorcfo.com/descargas/instalar-guardian.mp4\n\n" +
+      "Y aquí ves todo lo que hace: https://victorcfo.com/trading\n\n" +
+      "VICTOR no da señales ni promete ganancias: te ayuda a cumplir tus propias reglas de riesgo. " +
+      "Pruébalo 7 días sin tarjeta. Si tienes dudas, escríbenos a soporte@victorcfo.com.",
+    publicoSinPrivado: "¡Aquí lo tienes! Video de instalación y todo lo que hace: victorcfo.com/trading 🎥",
+  },
+};
+
+const normalizar = (t: string) => t.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toUpperCase();
+
+function palabraClaveDe(mensaje: string): string | null {
+  const palabras = normalizar(mensaje).split(/[^A-Z0-9]+/);
+  return Object.keys(PALABRAS_CLAVE).find((k) => palabras.includes(k)) ?? null;
+}
+
+// Respuesta privada a un comentario: Facebook por la página, Instagram por la cuenta de IG.
+function responderPrivado(c: ComentarioMeta, texto: string) {
+  const emisor = c.plataforma === "instagram" ? process.env.META_IG_ID : process.env.META_PAGE_ID;
+  if (!emisor) return Promise.resolve({ ok: false, error: c.plataforma === "instagram" ? "Falta META_IG_ID." : "Falta META_PAGE_ID." });
+  return graph(`${emisor}/messages`, {
+    recipient: JSON.stringify({ comment_id: c.commentId }),
+    message: JSON.stringify({ text: texto }),
+  });
+}
+
 async function avisar(c: ComentarioMeta, motivo: string): Promise<boolean> {
   if (!resend) return false;
   const texto =
@@ -188,6 +225,19 @@ export async function procesarComentario(c: ComentarioMeta): Promise<ResultadoCo
   };
 
   if (process.env.META_AGENTE_ACTIVO === "0") return guardar({ accion: "apagado", detalle: "META_AGENTE_ACTIVO=0", ok: true });
+
+  // Palabra clave: respuesta fija, sin pasar por la IA.
+  const clave = palabraClaveDe(c.mensaje);
+  if (clave) {
+    const k = PALABRAS_CLAVE[clave];
+    const priv = await responderPrivado(c, k.privado);
+    const pub = await responder(c, priv.ok ? k.publico : k.publicoSinPrivado);
+    return guardar({
+      accion: priv.ok ? "privado_palabra_clave" : "publico_palabra_clave",
+      detalle: `Palabra clave ${clave}. Privado: ${priv.ok ? "enviado" : `falló (${priv.error ?? "?"})`}. Público: ${pub.ok ? "ok" : `falló (${pub.error ?? "?"})`}.`,
+      ok: pub.ok || priv.ok,
+    });
+  }
 
   const publicacion = await textoPublicacion(c.postId);
   const mensajes: Anthropic.MessageParam[] = [
