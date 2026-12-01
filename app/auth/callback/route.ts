@@ -145,5 +145,18 @@ export async function GET(req: NextRequest) {
     destino = membresiaAdmin ? "/admin" : membresiaCpa ? "/cpa" : destino;
   }
 
+  // Fix (1 dic 2026, hallazgo de Joel: "se registró otro y está incompleto"):
+  // quien NO tiene cuenta y le da "Continuar con Google" en /login en vez de
+  // /registro también crea su cuenta, pero llegaba aquí sin plan, con
+  // next=/dashboard; el gate de pago lo mandaba a completar-pago con la
+  // pantalla de planes y precios, y se iba sin arrancar la prueba (pasó el
+  // 30 nov y el 1 dic). Una cuenta recién creada sin plan se trata igual que el
+  // registro simple: arranca la prueba de 7 días sola (Core; Core + Trading
+  // si vino de /trading, por la cookie). Los invitados como CPA/Admin no se
+  // tocan (su destino ya cambió arriba).
+  if (cuentaNueva && !plan && !gratis && (destino === "/dashboard" || destino === "/onboarding")) {
+    destino = "/registro/completar-pago?plan=core&ciclo=mensual&auto=1";
+  }
+
   return limpiarTel(NextResponse.redirect(`${origin}${destino}`));
 }
