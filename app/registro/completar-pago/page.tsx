@@ -131,7 +131,7 @@ function CompletarPagoForm() {
       <div className="flex min-h-screen items-center justify-center px-6">
         <div className="w-full max-w-sm text-center">
           <img src="/victor-avatar.png" alt="VICTOR" className="mx-auto mb-4 h-12 w-12 rounded-full object-cover" style={{ background: "#fff" }} />
-          <p className="text-base font-medium text-text">Preparando tu prueba gratis de 7 días…</p>
+          <p className="text-base font-medium text-text">Preparando tu prueba de 7 días…</p>
           <p className="mt-1 text-sm text-muted">Sin tarjeta. En un momento entras.</p>
         </div>
       </div>

@@ -60,13 +60,19 @@ export async function middleware(request: NextRequest) {
   if (user && request.nextUrl.pathname.startsWith("/dashboard")) {
     const { data: perfil } = await supabase
       .from("users")
-      .select("plan_status")
+      .select("plan_status, stripe_customer_id")
       .eq("id", user.id)
       .maybeSingle();
 
     if (perfil?.plan_status === "incomplete" || perfil?.plan_status === "cancelled") {
       const url = request.nextUrl.clone();
       url.pathname = "/registro/completar-pago";
+      // 1 dic 2026: quien se registró y nunca arrancó la prueba (sin cliente de
+      // Stripe) entra directo a su prueba de 7 días, igual que el registro simple,
+      // en vez de ver la pantalla de planes y precios.
+      if (perfil.plan_status === "incomplete" && !perfil.stripe_customer_id) {
+        url.search = "?plan=core&ciclo=mensual&auto=1";
+      }
       return NextResponse.redirect(url);
     }
   }
