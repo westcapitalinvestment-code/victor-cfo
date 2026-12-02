@@ -164,10 +164,11 @@ const PALABRAS_CLAVE: Record<string, { publico: string; privado: string; publico
     privado:
       "¡Hola! 👋 Aquí tienes el video de cómo se instala el Guardián en MetaTrader 5 (57 segundos):\n" +
       "https://victorcfo.com/descargas/instalar-guardian.mp4\n\n" +
-      "Y aquí ves todo lo que hace: https://victorcfo.com/trading\n\n" +
+      "Empieza tu prueba de 7 días, sin tarjeta, aquí:\n" +
+      "https://victorcfo.com/registro?trading=1\n\n" +
       "VICTOR no da señales ni promete ganancias: te ayuda a cumplir tus propias reglas de riesgo. " +
-      "Pruébalo 7 días sin tarjeta. Si tienes dudas, escríbenos a soporte@victorcfo.com.",
-    publicoSinPrivado: "¡Aquí lo tienes! Video de instalación y todo lo que hace: victorcfo.com/trading 🎥",
+      "Si tienes dudas, escríbenos a soporte@victorcfo.com.",
+    publicoSinPrivado: "¡Aquí lo tienes! Empieza tu prueba de 7 días, sin tarjeta: victorcfo.com/registro?trading=1 🎥",
   },
 };
 

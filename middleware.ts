@@ -3,6 +3,25 @@ import { NextResponse, type NextRequest } from "next/server";
 
 // Refresca la sesión de Supabase en cada request y protege /dashboard.
 export async function middleware(request: NextRequest) {
+  // 1 dic 2026 (Joel): quien toca un anuncio pagado de Trading cae directo en
+  // la pantalla "Pruébalo 7 días, sin tarjeta" de /registro, sin pasar por la
+  // landing. Se conservan los UTM. Los enlaces orgánicos (sin utm_medium=paid)
+  // y los de vendedores (?socio=) siguen viendo la landing.
+  if (request.nextUrl.pathname === "/trading") {
+    const q = request.nextUrl.searchParams;
+    if (q.get("utm_medium") === "paid" && !q.get("socio")) {
+      const url = request.nextUrl.clone();
+      url.pathname = "/registro";
+      const p = new URLSearchParams({ plan: "core", ciclo: "mensual", trading: "1" });
+      q.forEach((v, k) => {
+        if (k.startsWith("utm_") || k === "v") p.set(k, v);
+      });
+      url.search = `?${p.toString()}`;
+      return NextResponse.redirect(url);
+    }
+    return NextResponse.next();
+  }
+
   let response = NextResponse.next({ request: { headers: request.headers } });
 
   const supabase = createServerClient(
@@ -81,5 +100,5 @@ export async function middleware(request: NextRequest) {
 }
 
 export const config = {
-  matcher: ["/dashboard/:path*", "/onboarding/:path*"],
+  matcher: ["/dashboard/:path*", "/onboarding/:path*", "/trading"],
 };
