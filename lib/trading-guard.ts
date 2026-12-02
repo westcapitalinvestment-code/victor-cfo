@@ -41,7 +41,7 @@ export type ParametrosGuardian = {
 
 // Dirección fija de sincronización para el .ex5 precompilado.
 export const SYNC_URL_PRODUCCION = "https://www.victorcfo.com/api/trading/sync";
-export const VERSION_GUARDIAN = "4.1";
+export const VERSION_GUARDIAN = "4.2";
 
 const n = (v: number, d = 2) => {
   const x = Number.isFinite(v) ? v : 0;
@@ -130,6 +130,7 @@ double RewardRatio = 0;
 bool   LockSLTP = true;
 bool   FlexibleLock = true;
 bool   BlockOnManualClose = true;
+bool   g_pausa = false;      // 4.2: sin plan con Trading (prueba terminada): no protege y avisa como activarlo
 bool   g_cfgOk = false;      // false = aun no hay reglas de VICTOR (version precompilada): no deja abrir
 string g_token = "";         // codigo de conexion: el de Entradas o el guardado al vincular (por cuenta de MT5)
 string g_codigo = "";        // codigo de 6 digitos que la persona escribe en VICTOR
@@ -452,6 +453,7 @@ ENUM_TIMEFRAMES TfDeMin(int m)
 }
 
 string g_cfgLast = "";       // ultimas reglas recibidas (se vuelven a aplicar al reiniciar)
+string PausaGV() { return "VictorGuard_pausa_" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)); }
 string CfgFile() { return "VictorGuard_c_" + IntegerToString(AccountInfoInteger(ACCOUNT_LOGIN)) + ".txt"; }
 
 void ApplyCfg(string cfg)
@@ -773,7 +775,7 @@ void Guard()
 {
    // sin TUS reglas cargadas no se toca ningun trade (antes, al cambiar de grafico o
    // temporalidad, usaba los valores por defecto y podia cerrar trades por error)
-   if(!g_cfgOk) return;
+   if(!g_cfgOk || g_pausa) return;
    string why;
    bool blocked = IsBlocked(why);
    int kept = 0;
@@ -1017,6 +1019,7 @@ void LineaTexto()
 void OpenTrade(bool buy)
 {
    string why;
+   if(g_pausa) { Alert("VictorGuard esta en pausa: tu prueba termino. Activalo en victorcfo.com por $19.99 al mes y vuelvo a calcular tu lote y protegerte."); return; }
    if(!SymbolAllowed(_Symbol)) { Alert("VictorGuard te protegio: ", _Symbol, " esta en tus activos prohibidos o fuera de tu lista. Lo pusiste ahi para cuidarte."); return; }
    if(!CanOpenNew(_Symbol, why)) { Alert("VictorGuard te protegio: ", g_detalle); return; }
    if(PositionsTotal() >= MaxOpenPositions) { Alert("VictorGuard te protegio: ya tienes ", IntegerToString(MaxOpenPositions), " trades abiertos, tu maximo. Cierra o espera uno antes de abrir otro."); return; }
@@ -1062,7 +1065,7 @@ void OpenTrade(bool buy)
 // SL/TP y respeta la regla, se respeta. Si el guardian esta bloqueado, se borran.
 void GuardOrders()
 {
-   if(!g_cfgOk) return;
+   if(!g_cfgOk || g_pausa) return;
    string why;
    bool blocked = IsBlocked(why);
 
@@ -1143,6 +1146,7 @@ void GuardOrders()
 // bajo la media; el precio retrocede hacia arriba y la TOCA -> VENDE (espejo: compra).
 void AutoEntryCheck()
 {
+   if(g_pausa) return;
    if(!AutoEntry || !SymbolAllowed(_Symbol) || hMA == INVALID_HANDLE) return;
    datetime bar = iTime(_Symbol, MaTF, 0);
    if(bar == lastAutoBar) return;
@@ -1273,6 +1277,15 @@ void UpdatePanel()
       return;
    }
    g_algoAvisado = false;
+   if(g_pausa)
+   {
+      ObjectSetString(0, P + "ST", OBJPROP_TEXT, "GUARDIAN EN PAUSA: NO te estoy protegiendo");
+      ObjectSetInteger(0, P + "ST", OBJPROP_COLOR, clrRed);
+      ObjectSetString(0, P + "LT", OBJPROP_TEXT, "Tu prueba termino. Activalo en victorcfo.com ($19.99/mes)");
+      ObjectSetInteger(0, P + "LT", OBJPROP_COLOR, clrRed);
+      ChartRedraw();
+      return;
+   }
    ObjectSetInteger(0, P + "ST", OBJPROP_COLOR, clrOrange);
    string why;
    if(!IsBlocked(why))
@@ -1862,6 +1875,12 @@ void SyncTick()
       g_sync = "Sync: permite " + SyncURL + " en Opciones > Asesores Expertos";
    else if(code == 200)
    {
+      if(g_pausa)
+      {
+         g_pausa = false;
+         GlobalVariableDel(PausaGV());
+         Alert("VictorGuard: tu plan esta activo. Vuelvo a protegerte con tus reglas.");
+      }
       for(int q = 0; q < ns; q++) GlobalVariableSet(P + "SENT_" + (string)sentIds[q], 1);
       if(g_evs == evsEnviados) g_evs = "";
       // reglas vivas que manda VICTOR: "cfg":"K=V;K=V"
@@ -1886,6 +1905,14 @@ void SyncTick()
          ReglasMsg(sm);
       }
       g_sync = "Sync OK " + TimeToString(TimeLocal(), TIME_MINUTES) + " (" + IntegerToString(ns) + " nuevos)";
+   }
+   else if(code == 402)
+   {
+      // 4.2: VICTOR dice que no hay plan con Trading (la prueba termino)
+      if(!g_pausa) Alert("VictorGuard: tu prueba termino y el guardian quedo en pausa. Activalo en victorcfo.com por $19.99 al mes.");
+      g_pausa = true;
+      GlobalVariableSet(PausaGV(), 1);
+      g_sync = "Guardian en pausa: activa tu plan en victorcfo.com";
    }
    else if(code == 409)
    {
@@ -1920,6 +1947,7 @@ int OnInit()
    long lg = AccountInfoInteger(ACCOUNT_LOGIN);
    if(lg != g_login) { g_cfgOk = false; g_cfgLast = ""; g_login = lg; }   // cambio de cuenta: reglas de esta cuenta
    g_token = (SyncToken != "") ? SyncToken : (lg > 0 ? FileTxt(TokenFile()) : "");
+   g_pausa = (lg > 0 && GlobalVariableCheck(PausaGV()) && GlobalVariableGet(PausaGV()) > 0);
    g_codigo = "";
    g_lastTry = 0;
    g_lastPair = 0;
