@@ -293,12 +293,18 @@ function RegistroForm() {
     // — no hace falta apagar el loading, la página se va a ir de aquí.
   }
 
-  async function crearCuenta(esGratis: boolean, planEscogido: PlanPago) {
+  // aceptadoInline: el formulario directo de la prueba (2 dic 2026) dice "Al
+  // continuar aceptas…" junto al botón, como antes el de Google.
+  async function crearCuenta(esGratis: boolean, planEscogido: PlanPago, aceptadoInline = false) {
     if (!email || !password) {
-      setError("Completa tu email y contraseña para continuar.");
+      setError("Escribe tu email y una contraseña para continuar.");
       return;
     }
-    if (!terminos[esGratis ? "gratis" : planEscogido]) {
+    if (password.length < 6) {
+      setError("La contraseña necesita al menos 6 caracteres.");
+      return;
+    }
+    if (!aceptadoInline && !terminos[esGratis ? "gratis" : planEscogido]) {
       setError("Tienes que aceptar la Política de Privacidad y los Términos de Servicio para continuar.");
       return;
     }
@@ -329,7 +335,13 @@ function RegistroForm() {
     if (error) {
       setLoading(false);
       setAccionEnCurso(null);
-      setError(error.message);
+      setError(
+        /already|registered|exists/i.test(error.message)
+          ? "Ya tienes cuenta con ese email. Toca «Entra aquí» abajo."
+          : /password/i.test(error.message)
+            ? "Esa contraseña no sirve: usa al menos 6 caracteres."
+            : error.message
+      );
       return;
     }
 
@@ -442,44 +454,53 @@ function RegistroForm() {
 
             {error && <p className="text-center text-sm text-red">{error}</p>}
 
-            <label className="flex flex-col gap-1 text-left text-sm">
-              <span className="font-medium text-text">Tu WhatsApp (opcional)</span>
-              <input
-                type="tel"
-                inputMode="tel"
-                value={telefono}
-                onChange={(e) => setTelefono(e.target.value)}
-                placeholder="787-555-1234"
-                className="w-full rounded-lg border border-border p-2 text-sm"
-                autoComplete="tel"
-              />
-              <span className="text-[0.7rem] leading-snug text-muted">
-                Te escribimos para ayudarte a instalar el guardián. Al dejarlo aceptas que VICTOR te contacte por WhatsApp sobre tu cuenta; puedes pedir que paremos cuando quieras.
-              </span>
-            </label>
-            <button
-              type="button"
-              className="vc-btn-primary flex items-center justify-center gap-2"
-              disabled={loading || !!oauthEnCurso}
-              onClick={() => {
-                marcarEmbudo("clic_google");
-                continuarConOAuth("google", false, "core");
-              }}
-            >
-              {oauthEnCurso === "google" ? "..." : "Comenzar ahora con Google"}
-            </button>
-            <button
-              type="button"
-              className="flex items-center justify-center gap-2 rounded-lg border-2 border-teal bg-teal/10 px-4 py-2.5 text-sm font-semibold text-teal hover:bg-teal/20"
-              disabled={loading || !!oauthEnCurso}
-              onClick={() => {
+            <form
+              className="flex flex-col gap-3"
+              onSubmit={(e) => {
+                e.preventDefault();
                 marcarEmbudo("clic_email");
-                setTerminosDe("core")(true);
-                abrirEmailForm(false, "core");
+                crearCuenta(false, "core", true);
               }}
             >
-              ✉️ Comenzar con mi email
-            </button>
+              <input
+                className="vc-input"
+                type="email"
+                inputMode="email"
+                placeholder="Tu email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+              <input
+                className="vc-input"
+                type="password"
+                placeholder="Crea una contraseña (mínimo 6)"
+                autoComplete="new-password"
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+              <label className="flex flex-col gap-1 text-left text-sm">
+                <span className="font-medium text-text">Tu WhatsApp (opcional)</span>
+                <input
+                  type="tel"
+                  inputMode="tel"
+                  value={telefono}
+                  onChange={(e) => setTelefono(e.target.value)}
+                  placeholder="787-555-1234"
+                  className="w-full rounded-lg border border-border p-2 text-sm"
+                  autoComplete="tel"
+                />
+                <span className="text-[0.7rem] leading-snug text-muted">
+                  Te escribimos para ayudarte a instalar el guardián. Al dejarlo aceptas que VICTOR te contacte por WhatsApp sobre tu cuenta; puedes pedir que paremos cuando quieras.
+                </span>
+              </label>
+              <button type="submit" className="vc-btn-primary" disabled={loading}>
+                {loading ? "Creando tu cuenta..." : "Comenzar ahora"}
+              </button>
+            </form>
             <p className="text-center text-[0.7rem] leading-snug text-muted">
               Al continuar aceptas la{" "}
               <Link href="/privacidad" target="_blank" className="text-teal underline">Política de Privacidad</Link> y los{" "}
@@ -531,29 +552,43 @@ function RegistroForm() {
 
             {error && <p className="text-center text-sm text-red">{error}</p>}
 
-            <TerminosCheckbox aceptaTerminos={!!terminos[planDestacado]} setAceptaTerminos={setTerminosDe(planDestacado)} />
-            <button
-              type="button"
-              className="vc-btn-primary flex items-center justify-center gap-2"
-              disabled={loading || !!oauthEnCurso || !terminos[planDestacado]}
-              onClick={() => {
-                marcarEmbudo("clic_google");
-                continuarConOAuth("google", false, planDestacado);
-              }}
-            >
-              {oauthEnCurso === "google" ? "..." : "Comenzar con Google"}
-            </button>
-            <button
-              type="button"
-              className="flex items-center justify-center gap-2 rounded-lg border-2 border-teal bg-teal/10 px-4 py-2.5 text-sm font-semibold text-teal hover:bg-teal/20"
-              disabled={loading || !!oauthEnCurso}
-              onClick={() => {
+            <form
+              className="flex flex-col gap-3"
+              onSubmit={(e) => {
+                e.preventDefault();
                 marcarEmbudo("clic_email");
-                abrirEmailForm(false, planDestacado);
+                crearCuenta(false, planDestacado, true);
               }}
             >
-              ✉️ Entrar con otro email
-            </button>
+              <input
+                className="vc-input"
+                type="email"
+                inputMode="email"
+                placeholder="Tu email"
+                autoComplete="email"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                required
+              />
+              <input
+                className="vc-input"
+                type="password"
+                placeholder="Crea una contraseña (mínimo 6)"
+                autoComplete="new-password"
+                minLength={6}
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                required
+              />
+              <button type="submit" className="vc-btn-primary" disabled={loading}>
+                {loading ? "Creando tu cuenta..." : "Comenzar ahora"}
+              </button>
+            </form>
+            <p className="text-center text-[0.7rem] leading-snug text-muted">
+              Al continuar aceptas la{" "}
+              <Link href="/privacidad" target="_blank" className="text-teal underline">Política de Privacidad</Link> y los{" "}
+              <Link href="/terminos" target="_blank" className="text-teal underline">Términos de Servicio</Link>.
+            </p>
 
             <details className="rounded-lg border border-border bg-bg px-3 py-2 text-left text-xs">
               <summary className="cursor-pointer text-muted">¿Te presentó VICTOR un vendedor? (opcional)</summary>
