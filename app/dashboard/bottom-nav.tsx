@@ -77,7 +77,7 @@ function NavLink({ tab, active }: { tab: { href: string; label: string; icon: st
   );
 }
 
-export default function BottomNav({ esFounder = false, mostrarTrading = false }: { esFounder?: boolean; mostrarTrading?: boolean }) {
+export default function BottomNav({ esFounder = false, mostrarTrading = false, tieneNegocio = true }: { esFounder?: boolean; mostrarTrading?: boolean; tieneNegocio?: boolean }) {
   const pathname = usePathname();
   // "/dashboard" y "/dashboard/negocio" son los dos "Inicio" (Personal y de
   // negocio) — necesitan comparación exacta, si no "/dashboard/negocio"
@@ -95,7 +95,12 @@ export default function BottomNav({ esFounder = false, mostrarTrading = false }:
   // Documentos/Cuentas) se quedaba mostrando las versiones de PERSONAL — el
   // usuario tocaba "Inicio" desde Pagos y caía en el Home Personal en vez
   // del de Negocio.
+  // 2 dic 2026 (glitch reportado por Joel): un usuario SIN entidades de
+  // negocio que tocaba Facturas/Pagos/etc. quedaba con Inicio/Cuentas
+  // apuntando a /dashboard/negocio/* ("Elige una entidad…", "Crear mi
+  // negocio"). Sin negocio, el primer grupo siempre es Personal.
   const enNegocio =
+    tieneNegocio && (
     pathname.startsWith("/dashboard/negocio") ||
     pathname.startsWith("/dashboard/facturacion") ||
     pathname.startsWith("/dashboard/clientes") ||
@@ -104,7 +109,7 @@ export default function BottomNav({ esFounder = false, mostrarTrading = false }:
     pathname.startsWith("/dashboard/nomina") ||
     pathname.startsWith("/dashboard/equipo") ||
     pathname.startsWith("/dashboard/estadisticas") ||
-    pathname.startsWith("/dashboard/admin");
+    pathname.startsWith("/dashboard/admin"));
   const tabsPrimerGrupo = enNegocio ? TABS_NEGOCIO_INICIO : TABS_PERSONAL;
 
   return (

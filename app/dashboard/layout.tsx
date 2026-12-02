@@ -141,7 +141,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           plan={plan}
           esReferido={esReferido}
         />
-        <BottomNav esFounder={esFounderUsuario} mostrarTrading={mostrarTrading} />
+        <BottomNav esFounder={esFounderUsuario} mostrarTrading={mostrarTrading} tieneNegocio={esFounderUsuario || entidadesNegocio.length > 0} />
       </div>
     </PinGate>
   );
