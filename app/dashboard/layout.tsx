@@ -92,8 +92,10 @@ export default async function DashboardLayout({ children }: { children: React.Re
       const finPrueba = userRow?.prueba_hasta ? new Date(userRow.prueba_hasta as string).getTime() : 0;
       if (finPrueba > Date.now() && plan !== "gratis") {
         const trading = !!userRow?.trading_incluido;
-        const rec = trading ? null : await planRecomendado(createAdminClient(), user.id).catch(() => null);
-        prueba = { dias: Math.max(1, Math.ceil((finPrueba - Date.now()) / 86_400_000)), trading, rec };
+        const dias = Math.max(1, Math.ceil((finPrueba - Date.now()) / 86_400_000));
+        // El plan recomendado solo hace falta en los últimos 2 días (cuando sale el aviso).
+        const rec = dias <= 2 ? await planRecomendado(createAdminClient(), user.id).catch(() => null) : null;
+        prueba = { dias, trading, rec };
       }
 
       const esPro = plan === "pro" || plan === "proplus";
@@ -131,7 +133,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           conTrading={tradingBadge}
           enPrueba={!!prueba}
         />
-        {prueba && <CuentaRegresivaPrueba dias={prueba.dias} trading={prueba.trading} rec={prueba.rec} />}
+        {prueba && prueba.dias <= 2 && <CuentaRegresivaPrueba dias={prueba.dias} trading={prueba.trading} rec={prueba.rec} />}
         <BadgeUpdater />
         <AutoRefresh />
         {children}

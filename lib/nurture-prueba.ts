@@ -1,3 +1,4 @@
+import { textoPlanPrueba } from "@/lib/mensaje-prueba";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { Resend } from "resend";
 import { urlBajaCorreos } from "./email-baja";
@@ -146,7 +147,6 @@ export async function procesarNurturePrueba(supabase: SupabaseClient): Promise<{
 //   - Trading: "activa tu mentor financiero por $19.99".
 //   - Los demás (la prueba corre en Pro): el plan que VICTOR identificó según lo que usó.
 const NOMBRE_PLAN: Record<string, string> = { core: "Core", pro: "Pro", proplus: "Business" };
-const PRECIO_PLAN: Record<string, string> = { core: "$14.99", pro: "$49.99", proplus: "$99.99" };
 
 export function linkActivarTrasPrueba(trading: boolean, plan: string | null | undefined): string {
   // /api/stripe/activar-ya lleva directo al pago de Stripe (cobra desde hoy).
@@ -162,27 +162,28 @@ export async function enviarCorreoFinDePrueba(
 ): Promise<{ sent: boolean; reason?: string }> {
   const gratis =
     "Tu cuenta sigue activa en el plan Gratis, sin costo: anotas tus números a mano y ves tu resumen. No se te cobró nada y tus datos siguen ahí.";
-  const correo: Correo = trading
+  // Texto según lib/mensaje-prueba.ts (2 dic 2026): Trading personal → seguir con
+  // VICTOR por $19.99; Trading con negocio → Pro/Business (incluyen Trading).
+  const t = textoPlanPrueba(trading, rec, true);
+  const correo: Correo = t.soloTrading
     ? {
-        asunto: "Terminó tu prueba: activa tu mentor financiero",
-        titulo: "Activa tu mentor financiero por $19.99 al mes",
+        asunto: "Terminó tu prueba: sigue con VICTOR",
+        titulo: t.titulo,
         parrafos: [
           "Terminó tu prueba de 7 días. " + gratis,
-          "Lo que se pausó: el chat con VICTOR, tu panel de trading y el análisis de tus trades. Actívalo por $19.99 al mes y sigues donde lo dejaste.",
+          "Lo que se pausó: el chat con VICTOR, tu panel de trading y tu guardián. " + t.texto,
         ],
-        cta: "Activar mi mentor financiero",
+        cta: t.cta,
         path: linkActivarTrasPrueba(true, "core"),
       }
     : {
         asunto: "Terminó tu prueba: este es el plan que te conviene",
-        titulo: rec ? `VICTOR te recomienda ${NOMBRE_PLAN[rec.plan] ?? "Core"}` : "¿Seguimos?",
+        titulo: rec ? t.titulo : "¿Seguimos?",
         parrafos: [
           "Terminó tu prueba de 7 días. " + gratis + " Lo que se pausó: el chat con VICTOR y tu banco conectado.",
-          rec
-            ? `${rec.razon} ${NOMBRE_PLAN[rec.plan] ?? "Core"} cuesta ${PRECIO_PLAN[rec.plan] ?? "$14.99"} al mes y lo activas con un clic.`
-            : "Activa tu plan y sigues donde lo dejaste.",
+          rec ? t.texto || "Lo activas con un clic." : "Activa tu plan y sigues donde lo dejaste.",
         ],
-        cta: rec ? `Activar ${NOMBRE_PLAN[rec.plan] ?? "Core"}` : "Activar mi plan",
+        cta: rec ? t.cta : "Activar mi plan",
         path: linkActivarTrasPrueba(false, rec?.plan),
       };
   return enviar({ ...u, plan: "gratis", prueba_hasta: null }, correo);
