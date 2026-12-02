@@ -44,6 +44,9 @@ function CompletarPagoForm() {
   // escoger plan ni tocar "Continuar al pago". Si cancela en Stripe vuelve con
   // ?plan= (sin auto) y ve la pantalla normal, así que no hay bucle.
   const [auto, setAuto] = useState(searchParams.get("auto") === "1");
+  // "Activar" desde VICTOR, el aviso de Inicio o el correo (1 dic 2026): abre el
+  // pago de Stripe de una vez, sin tocar otro botón. Se cobra desde hoy.
+  const [pagarYa, setPagarYa] = useState(searchParams.get("pagar") === "1");
 
   // Si alguien llega con ?plan=proplus (Enterprise, no autoservicio), lo
   // dejamos en Core en vez de "seleccionado" en un plan que el botón de
@@ -108,6 +111,11 @@ function CompletarPagoForm() {
   }, []);
 
   useEffect(() => {
+    if (pagarYa && !auto) pagar(plan);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
     if (auto) pagar(plan);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [auto]);
@@ -119,7 +127,15 @@ function CompletarPagoForm() {
     const res = await fetch("/api/stripe/checkout", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ plan: planElegido, ciclo, returnTo: "/onboarding", cancelTo: "/registro/completar-pago" }),
+      body: JSON.stringify({
+        plan: planElegido,
+        ciclo,
+        // auto = arrancar la prueba; cualquier otro clic aquí es "quiero pagar".
+        pagar: !auto,
+        trading: planElegido === "core" && leerCookieTradingCliente(),
+        returnTo: auto ? "/onboarding" : "/dashboard",
+        cancelTo: "/registro/completar-pago",
+      }),
     });
     const json = await res.json().catch(() => null);
 
@@ -130,6 +146,7 @@ function CompletarPagoForm() {
 
     setLoading(false);
     setAuto(false);
+    setPagarYa(false);
     setError(json?.error || "No se pudo iniciar el pago. Intenta de nuevo en un momento.");
   }
 
@@ -140,6 +157,18 @@ function CompletarPagoForm() {
           <img src="/victor-avatar.png" alt="VICTOR" className="mx-auto mb-4 h-12 w-12 rounded-full object-cover" style={{ background: "#fff" }} />
           <p className="text-base font-medium text-text">Preparando tu prueba de 7 días…</p>
           <p className="mt-1 text-sm text-muted">Sin tarjeta. En un momento entras.</p>
+        </div>
+      </div>
+    );
+  }
+
+  if (pagarYa) {
+    return (
+      <div className="flex min-h-screen items-center justify-center px-6">
+        <div className="w-full max-w-sm text-center">
+          <img src="/victor-avatar.png" alt="VICTOR" className="mx-auto mb-4 h-12 w-12 rounded-full object-cover" style={{ background: "#fff" }} />
+          <p className="text-base font-medium text-text">Abriendo el pago seguro…</p>
+          <p className="mt-1 text-sm text-muted">Te llevamos a Stripe para activar tu plan.</p>
         </div>
       </div>
     );

@@ -46,7 +46,7 @@ export async function POST(req: NextRequest) {
 
   const { data: perfil } = await supabase
     .from("users")
-    .select("stripe_customer_id, referred_by, referido_por_socio_id, stripe_subscription_id, plan_status, billed_by_firma_id, plan")
+    .select("stripe_customer_id, referred_by, referido_por_socio_id, stripe_subscription_id, plan_status, billed_by_firma_id, plan, prueba_iniciada_at, prueba_hasta")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -60,6 +60,20 @@ export async function POST(req: NextRequest) {
       { error: "Ya tienes una suscripción activa. Cambia de plan desde Configuración.", code: "usar_cambiar_plan" },
       { status: 409 }
     );
+  }
+
+  // Ya está en su prueba (sin Stripe) y esto no es un "quiero pagar" explícito:
+  // p. ej. la pantalla de "Preparando tu prueba" se disparó dos veces. No se le
+  // manda a pagar por error; sigue a su cuenta.
+  if (
+    body?.pagar !== true &&
+    perfil?.prueba_iniciada_at &&
+    !perfil.stripe_subscription_id &&
+    perfil.prueba_hasta &&
+    new Date(perfil.prueba_hasta).getTime() > Date.now()
+  ) {
+    const origen = req.headers.get("origin") || "https://www.victorcfo.com";
+    return NextResponse.json({ url: `${origen}${returnTo}${returnTo.includes("?") ? "&" : "?"}pago=exitoso`, directo: true });
   }
 
   // Si lo trajo un socio, hay que saber de qué TIPO es antes de decidir el
@@ -121,7 +135,9 @@ export async function POST(req: NextRequest) {
   // otro trial (ya es cliente, cobrarle de una vez es lo correcto). Un
   // referido de vendedor (ver arriba) cae aquí igual que cualquier cliente
   // nuevo — 7 días, nunca 30.
-  const esPrimeraSuscripcion = !perfil?.stripe_customer_id;
+  // 1 dic 2026: la prueba ya no crea cliente en Stripe, así que "ya usó su
+  // prueba" se marca con prueba_iniciada_at. Quien ya la usó paga desde el día 1.
+  const esPrimeraSuscripcion = !perfil?.stripe_customer_id && !perfil?.prueba_iniciada_at;
   let trialDias = esReferidoConTrial ? 30 : esPrimeraSuscripcion ? 7 : 0;
 
   // Prueba en Pro para todos (24 nov 2026, Joel: "vamos a llevarlos a todos a
@@ -222,45 +238,29 @@ export async function POST(req: NextRequest) {
     // queda activa al instante, igual que haría el webhook de
     // checkout.session.completed. Al terminar la prueba sin tarjeta, Stripe la
     // cancela sola. Las altas con cobro siguen por Checkout (abajo).
+    // 1 dic 2026 (Joel: "registro con nosotros (sin Stripe), luego si decide
+    // pagar pues Stripe desde el momento"): la prueba ya NO crea cliente ni
+    // suscripción en Stripe. Vive solo aquí (prueba_hasta); el cron
+    // /api/cron/fin-pruebas la baja a Gratis al vencer, y si decide pagar,
+    // /api/stripe/activar-ya lo manda a Stripe y se le cobra desde ese día.
     if (sinTarjeta) {
-      const stripe = getStripe();
-      let customerId = perfil?.stripe_customer_id || null;
-      if (!customerId) {
-        const cliente = await stripe.customers.create(
-          { email: user.email ?? undefined, metadata: { supabase_user_id: user.id } },
-          { idempotencyKey: `cliente-prueba-${user.id}` }
-        );
-        customerId = cliente.id;
-      }
-      const sub = await stripe.subscriptions.create(
-        {
-          customer: customerId,
-          items: [{ price: priceId }],
-          trial_period_days: trialDias,
-          trial_settings: { end_behavior: { missing_payment_method: "cancel" } },
-          payment_settings: { save_default_payment_method: "on_subscription" },
-          metadata: { supabase_user_id: user.id, plan, plan_elegido: planPedido, ciclo, ...(conTrading ? { trading: "1" } : {}), ...(pruebaEnPro ? { prueba_pro: "1" } : {}) },
-        },
-        { idempotencyKey: `prueba-${user.id}-${priceId}` }
-      );
-
-      const item = sub.items?.data?.[0] as unknown as { current_period_start?: number; current_period_end?: number } | undefined;
+      const ahoraMs = Date.now();
+      const hasta = new Date(ahoraMs + trialDias * 86_400_000);
       const datos: Record<string, unknown> = {
-        stripe_customer_id: customerId,
-        stripe_subscription_id: sub.id,
         plan_status: "active",
         plan: pruebaEnPro ? "pro" : plan,
-        prueba_hasta: sub.trial_end ? new Date(sub.trial_end * 1000).toISOString() : null,
+        prueba_hasta: hasta.toISOString(),
+        prueba_iniciada_at: new Date(ahoraMs).toISOString(),
+        prueba_vencida_at: null,
+        prueba_vencida_rec: null,
         firma_gracia_hasta: null,
         firma_liberado_de_id: null,
+        ciclo_inicio: new Date(ahoraMs).toISOString().slice(0, 10),
+        ciclo_fin: hasta.toISOString().slice(0, 10),
       };
       if (conTrading) {
         datos.trading_incluido = true;
         datos.trading_activo = true;
-      }
-      if (item?.current_period_start && item?.current_period_end) {
-        datos.ciclo_inicio = new Date(item.current_period_start * 1000).toISOString().slice(0, 10);
-        datos.ciclo_fin = new Date(item.current_period_end * 1000).toISOString().slice(0, 10);
       }
       await supabaseAdmin.from("users").update(datos).eq("id", user.id);
 

@@ -12,6 +12,8 @@ import AutoRefresh from "./auto-refresh";
 import PinGate from "./pin-gate";
 import SessionTimeoutGate from "./session-timeout-gate";
 import NativeBootstrap from "./native-bootstrap";
+import CuentaRegresivaPrueba from "./cuenta-regresiva-prueba";
+import { planRecomendado } from "@/lib/plan-recomendado";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
   // Si el usuario todavía no pasó por el onboarding conversacional de
@@ -43,6 +45,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   let mostrarTrading = false;
   let firmaNombre: string | null = null;
   let firmaLogoUrl: string | null = null;
+  let prueba: { dias: number; trading: boolean; rec: { plan: string; razon: string } | null } | null = null;
   try {
     const supabase = createClient();
     const {
@@ -59,7 +62,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
       const { data: userRow } = await supabase
         .from("users")
-        .select("full_name, plan, referred_by, billed_by_firma_id, trading_incluido, trading_activo")
+        .select("full_name, plan, referred_by, billed_by_firma_id, trading_incluido, trading_activo, prueba_hasta")
         .eq("id", user.id)
         .maybeSingle();
       // Cliente traído por un contador (Firma Accountant): se lee el nombre de
@@ -82,6 +85,14 @@ export default async function DashboardLayout({ children }: { children: React.Re
       mostrarTrading =
         esFounderUsuario ||
         (tieneAccesoTrading({ plan, tradingIncluido: userRow?.trading_incluido }) && !!userRow?.trading_activo);
+
+      // Cuenta regresiva de la prueba (1 dic 2026).
+      const finPrueba = userRow?.prueba_hasta ? new Date(userRow.prueba_hasta as string).getTime() : 0;
+      if (finPrueba > Date.now() && plan !== "gratis") {
+        const trading = !!userRow?.trading_incluido;
+        const rec = trading ? null : await planRecomendado(createAdminClient(), user.id).catch(() => null);
+        prueba = { dias: Math.max(1, Math.ceil((finPrueba - Date.now()) / 86_400_000)), trading, rec };
+      }
 
       const esPro = plan === "pro" || plan === "proplus";
       if (esPro) {
@@ -116,6 +127,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           firmaNombre={firmaNombre}
           firmaLogoUrl={firmaLogoUrl}
         />
+        {prueba && <CuentaRegresivaPrueba dias={prueba.dias} trading={prueba.trading} rec={prueba.rec} />}
         <BadgeUpdater />
         <AutoRefresh />
         {children}

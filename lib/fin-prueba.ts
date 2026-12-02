@@ -21,16 +21,18 @@ export function esFinDePrueba(sub: Stripe.Subscription): boolean {
 
 // Idempotente: Stripe manda subscription.updated y subscription.deleted (y puede
 // reintentar); solo la primera vez hace el cambio y manda el correo.
-export async function bajarAGratisPorFinDePrueba(admin: SupabaseClient, userId: string, subId: string): Promise<void> {
+// subId: la suscripción de Stripe que terminó (pruebas viejas, antes del 1 dic
+// 2026). null = prueba sin Stripe que venció (cron /api/cron/fin-pruebas).
+export async function bajarAGratisPorFinDePrueba(admin: SupabaseClient, userId: string, subId: string | null): Promise<boolean> {
   const { data: u } = await admin
     .from("users")
     .select("id, email, full_name, plan, stripe_subscription_id, prueba_vencida_at, trading_incluido")
     .eq("id", userId)
     .maybeSingle();
-  if (!u) return;
+  if (!u) return false;
   // Ya bajó, o ya tiene OTRA suscripción (activó un plan después): no tocar.
-  if (u.prueba_vencida_at && u.plan === "gratis") return;
-  if (u.stripe_subscription_id && u.stripe_subscription_id !== subId) return;
+  if (u.prueba_vencida_at && u.plan === "gratis") return false;
+  if (u.stripe_subscription_id && u.stripe_subscription_id !== subId) return false;
 
   // El plan que le conviene se calcula ANTES de quitar el banco (usa sus cuentas de negocio).
   const rec = await planRecomendado(admin, userId).catch(() => null);
@@ -71,4 +73,5 @@ export async function bajarAGratisPorFinDePrueba(admin: SupabaseClient, userId: 
   } catch (err) {
     console.error("[fin-prueba] no se pudo enviar el correo:", err);
   }
+  return true;
 }

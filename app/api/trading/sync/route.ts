@@ -4,6 +4,8 @@ import { aHM, aMin, cfgGuardian, fechaLocal, normalizarBloqueos, TODAS_SESIONES 
 import { aplicarPendientes, guardarReglas } from "@/lib/trading-reglas-server";
 import { pedirVinculo } from "@/lib/trading-vinculo";
 import { avisosTrading } from "@/lib/trading-avisos";
+import { tieneAccesoTrading } from "@/lib/trading-plan";
+import { esFounder } from "@/lib/founder";
 
 // Sincronización en vivo con MT5 (oct 2026). El guardián (VictorGuard.mq5)
 // llama aquí cada ~30 s con WebRequest. No hay sesión de usuario: la
@@ -88,6 +90,26 @@ export async function POST(req: NextRequest) {
   if (token.length < 32 || token.length > 128) return NextResponse.json({ error: "Token inválido." }, { status: 401 });
   const { data: t } = await admin.from("trading_sync_tokens").select("account_id, owner_id").eq("token", token).maybeSingle();
   if (!t) return NextResponse.json({ error: "Token inválido." }, { status: 401 });
+
+  // Guardián apagado sin plan con Trading (1 dic 2026, Joel: "que se apague, pq
+  // ese es el atractivo de los $5 de más del Core"). Al terminar la prueba (plan
+  // Gratis) o en Core sin Trading: no se guardan trades ni se mandan reglas, y
+  // el guardián 4.2+ deja de proteger y avisa en el gráfico cómo activarlo.
+  const { data: dueno } = await admin
+    .from("users")
+    .select("plan, trading_incluido, email")
+    .eq("id", t.owner_id)
+    .maybeSingle();
+  if (!esFounder(dueno?.email as string | null) && !tieneAccesoTrading({ plan: dueno?.plan as string | null, tradingIncluido: dueno?.trading_incluido as boolean | null })) {
+    return NextResponse.json(
+      {
+        ok: false,
+        pausa: true,
+        error: "Tu guardian esta en pausa: activa tu plan en victorcfo.com por 19.99 al mes.",
+      },
+      { status: 402 }
+    );
+  }
 
   // 3.21+: el guardián manda su número de cuenta de MT5. Si la cuenta de VICTOR ya
   // tiene otro número, se rechaza (evita mezclar la demo con la real).

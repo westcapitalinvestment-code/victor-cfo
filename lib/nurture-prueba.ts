@@ -149,9 +149,10 @@ const NOMBRE_PLAN: Record<string, string> = { core: "Core", pro: "Pro", proplus:
 const PRECIO_PLAN: Record<string, string> = { core: "$14.99", pro: "$49.99", proplus: "$99.99" };
 
 export function linkActivarTrasPrueba(trading: boolean, plan: string | null | undefined): string {
-  if (trading) return "/registro/completar-pago?plan=core&ciclo=mensual&trading=1";
+  // /api/stripe/activar-ya lleva directo al pago de Stripe (cobra desde hoy).
+  if (trading) return "/api/stripe/activar-ya?plan=core";
   const pl = plan && NOMBRE_PLAN[plan] ? plan : "core";
-  return `/registro/completar-pago?plan=${pl}&ciclo=mensual&trading=0`;
+  return `/api/stripe/activar-ya?plan=${pl}`;
 }
 
 export async function enviarCorreoFinDePrueba(

@@ -35,12 +35,19 @@ export async function GET(req: NextRequest) {
 
   const { data: perfil } = await supabase
     .from("users")
-    .select("stripe_customer_id, stripe_subscription_id, billed_by_firma_id")
+    .select("stripe_customer_id, stripe_subscription_id, billed_by_firma_id, plan, trading_incluido")
     .eq("id", user.id)
     .maybeSingle();
-  if (!perfil?.stripe_customer_id || !perfil.stripe_subscription_id || perfil.billed_by_firma_id) {
-    return volver(req, "/dashboard/config?activar=sin-suscripcion");
+  if (perfil?.billed_by_firma_id) return volver(req, "/dashboard/config?activar=sin-suscripcion");
+
+  // Prueba sin Stripe o plan Gratis (1 dic 2026): no hay suscripción que
+  // activar — va directo al pago de Stripe y se cobra desde hoy (ya usó su
+  // prueba). Si vino por Trading y escoge Core, es Core + Trading ($19.99).
+  if (!perfil?.stripe_subscription_id) {
+    const conTrading = planPedido === "core" && !!perfil?.trading_incluido;
+    return volver(req, `/registro/completar-pago?plan=${planPedido}&ciclo=mensual&trading=${conTrading ? "1" : "0"}&pagar=1`);
   }
+  if (!perfil.stripe_customer_id) return volver(req, "/dashboard/config?activar=sin-suscripcion");
 
   const stripe = getStripe();
   const sub = await stripe.subscriptions.retrieve(perfil.stripe_subscription_id);
