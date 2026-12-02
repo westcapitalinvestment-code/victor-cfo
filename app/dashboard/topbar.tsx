@@ -132,6 +132,8 @@ export default function Topbar({
   vistaGlobalNegocio = false,
   firmaNombre = null,
   firmaLogoUrl = null,
+  conTrading = false,
+  enPrueba = false,
 }: {
   fullName: string | null;
   plan: string | null;
@@ -143,6 +145,9 @@ export default function Topbar({
   firmaNombre?: string | null;
   // Logo que subió la firma desde su Portal CPA (si no hay, se usan iniciales).
   firmaLogoUrl?: string | null;
+  // Etiqueta clara del plan (2 dic 2026, Joel): "Core + Trading" y "· Prueba".
+  conTrading?: boolean;
+  enPrueba?: boolean;
 }) {
   const iniciales = (firmaNombre ?? "")
     .split(/\s+/)
@@ -287,7 +292,8 @@ export default function Topbar({
               <div className="flex items-center gap-1.5">
                 <span className="vc-logo-name">VICTOR</span>
                 <span className={`vc-plan-badge ${esPro ? "pro" : esGratis ? "gratis" : ""}`}>
-                  {plan === "proplus" ? "Business" : esPro ? "Pro" : esGratis ? "Free" : "Core"}
+                  {plan === "proplus" ? "Business" : esPro ? "Pro" : esGratis ? "Free" : conTrading ? "Core + Trading" : "Core"}
+                  {enPrueba && !esGratis ? " · Prueba" : ""}
                 </span>
               </div>
               {nombreCorto && <div className="text-[11px] text-muted">{nombreCorto}</div>}

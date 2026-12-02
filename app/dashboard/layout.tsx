@@ -45,6 +45,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
   let mostrarTrading = false;
   let firmaNombre: string | null = null;
   let firmaLogoUrl: string | null = null;
+  let tradingBadge = false;
   let prueba: { dias: number; trading: boolean; rec: { plan: string; razon: string } | null } | null = null;
   try {
     const supabase = createClient();
@@ -85,6 +86,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
       mostrarTrading =
         esFounderUsuario ||
         (tieneAccesoTrading({ plan, tradingIncluido: userRow?.trading_incluido }) && !!userRow?.trading_activo);
+      tradingBadge = plan === "core" && !!userRow?.trading_incluido;
 
       // Cuenta regresiva de la prueba (1 dic 2026).
       const finPrueba = userRow?.prueba_hasta ? new Date(userRow.prueba_hasta as string).getTime() : 0;
@@ -126,6 +128,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
           vistaGlobalNegocio={vistaGlobalNegocio}
           firmaNombre={firmaNombre}
           firmaLogoUrl={firmaLogoUrl}
+          conTrading={tradingBadge}
+          enPrueba={!!prueba}
         />
         {prueba && <CuentaRegresivaPrueba dias={prueba.dias} trading={prueba.trading} rec={prueba.rec} />}
         <BadgeUpdater />
