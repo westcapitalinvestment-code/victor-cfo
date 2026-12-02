@@ -17,5 +17,13 @@ export function createAdminClient() {
 
   return createSupabaseClient(url, serviceKey, {
     auth: { autoRefreshToken: false, persistSession: false },
+    // Siempre datos frescos (2 dic 2026, bug real): Next guarda en su Data
+    // Cache las respuestas de fetch() del servidor, y este cliente (sin
+    // cookies) leía filas VIEJAS. Ej.: Joel cambió el logo de VIP y el PDF de
+    // la factura seguía pidiendo la key del logo anterior (ya borrado en R2 →
+    // NoSuchKey → factura sin logo). no-store: cada consulta va a Supabase.
+    global: {
+      fetch: (input: RequestInfo | URL, init?: RequestInit) => fetch(input, { ...init, cache: "no-store" }),
+    },
   });
 }
