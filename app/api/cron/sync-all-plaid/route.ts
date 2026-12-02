@@ -52,6 +52,11 @@ export async function GET(req: NextRequest) {
   for (const ownerId of ownerIds) {
     try {
       const { data: profile } = await supabase.from("users").select("plan").eq("id", ownerId).maybeSingle();
+      // Plan Gratis sin banco (1 dic 2026): no se sincroniza (es costo de Plaid).
+      if (profile?.plan === "gratis") {
+        resultados[ownerId] = { ok: true, omitido: "plan gratis" };
+        continue;
+      }
       const esPro = profile?.plan === "pro" || profile?.plan === "proplus";
       const resultado = await sincronizarPlaidDeUsuario(supabase, ownerId, esPro);
       resultados[ownerId] = resultado;

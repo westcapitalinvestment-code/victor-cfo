@@ -188,6 +188,15 @@ export async function POST(req: NextRequest) {
     .eq("id", user.id)
     .single();
 
+  // Plan Gratis sin chat (1 dic 2026, Joel): la pantalla ya no llama aquí, pero
+  // se cierra también del lado del servidor para que nunca gaste IA.
+  if (profile?.plan === "gratis") {
+    return NextResponse.json(
+      { error: "Hablar con VICTOR es parte de los planes Core, Pro y Business.", code: "plan_gratis" },
+      { status: 403 }
+    );
+  }
+
   // 2. Memoria de VICTOR (continuidad entre sesiones — Capa 4 del prompt).
   const { data: memory } = await supabase
     .from("victor_memory")

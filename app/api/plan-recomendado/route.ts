@@ -16,7 +16,19 @@ export async function GET() {
   if (!user) return NextResponse.json({ error: "No autenticado" }, { status: 401 });
 
   const admin = createAdminClient();
-  const { data: perfil } = await admin.from("users").select("plan_status, stripe_subscription_id").eq("id", user.id).maybeSingle();
+  const { data: perfil } = await admin
+    .from("users")
+    .select("plan, plan_status, stripe_subscription_id, prueba_vencida_at, prueba_vencida_rec")
+    .eq("id", user.id)
+    .maybeSingle();
+
+  // Desde el 1 dic 2026 la prueba vencida baja a Gratis: se usa el plan que
+  // VICTOR le recomendó en ese momento (antes de quitarle el banco).
+  if (perfil?.plan === "gratis" && perfil.prueba_vencida_at) {
+    const guardado = perfil.prueba_vencida_rec as { plan?: string; trading?: boolean; razon?: string } | null;
+    const rec = guardado?.plan ? guardado : await planRecomendado(admin, user.id);
+    return NextResponse.json({ ...rec, pruebaVencida: true, enGratis: true });
+  }
 
   let pruebaVencida = false;
   if (perfil?.plan_status === "cancelled" && perfil.stripe_subscription_id) {

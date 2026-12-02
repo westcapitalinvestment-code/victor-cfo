@@ -24,6 +24,7 @@ import { limiteMensualIaCentavos } from "@/lib/limites-ia";
 import { sendReferralCreditEmail, sendReferralCreditoPendienteEmail, sendWelcomeEmail, sendCancellationWinbackEmail, sendPaymentFailedEmail, sendFirmaInvitationEmail } from "@/lib/email";
 import { enviarEventoCAPI } from "@/lib/meta-capi";
 import { registrarRetencionVendedor } from "@/lib/retencion-vendedor";
+import { esFinDePrueba, bajarAGratisPorFinDePrueba } from "@/lib/fin-prueba";
 
 // Rollover de créditos de IA (migración 0064, 3 sept 2026, pedido de Joel:
 // "me gustaria que se renueve que no lo pierda pq asi no se siente
@@ -436,6 +437,11 @@ export async function POST(req: NextRequest) {
         if (!userId) break;
 
         const estado = subscription.status; // active | past_due | unpaid | canceled | trialing | ...
+        // Prueba de 7 días que terminó sin pagar → plan Gratis (1 dic 2026).
+        if (esFinDePrueba(subscription)) {
+          await bajarAGratisPorFinDePrueba(supabase, userId, subscription.id);
+          break;
+        }
         // El plan se lee del PRECIO que Stripe está cobrando (18 oct 2026): la
         // metadata no cambia cuando alguien cambia de precio desde el portal
         // de Stripe o por una bajada programada, y la app quedaba mostrando el
@@ -567,6 +573,14 @@ export async function POST(req: NextRequest) {
         const subscription = event.data.object as Stripe.Subscription;
         const userId = subscription.metadata?.supabase_user_id;
         if (!userId) break;
+
+        // Prueba de 7 días que terminó sin pagar (1 dic 2026, Joel): no es una
+        // cancelación de un cliente — baja al plan Gratis y sigue usando la app,
+        // sin correo de "¿por qué cancelaste?" ni mes gratis TRIAL30.
+        if (esFinDePrueba(subscription)) {
+          await bajarAGratisPorFinDePrueba(supabase, userId, subscription.id);
+          break;
+        }
 
         // Guardarraíl de idempotencia (27 sept 2026) — Stripe puede
         // reintentar la entrega de este webhook (timeout, 5xx nuestro,

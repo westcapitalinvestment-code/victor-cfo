@@ -17,6 +17,7 @@ import BotonBalance from "./boton-balance";
 import DesgloseBalance from "./desglose-balance";
 import PrimerPasoGratis from "./primer-paso-gratis";
 import AlertasGratisCard from "./alertas-gratis-card";
+import PruebaTerminadaCard from "./prueba-terminada-card";
 import PlanGratisCard, { type AporteFila } from "./plan-gratis-card";
 import { respuestasValidas, type DatosPlan, type Respuestas } from "@/lib/plan-gratis";
 import { calcularRegla503020 } from "@/lib/regla-50-30-20";
@@ -68,7 +69,7 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
   // `data`, causando un rebote a /onboarding sin explicación.
   const { data: profile } = await supabase
     .from("users")
-    .select("full_name, onboarding_completed, plan")
+    .select("full_name, onboarding_completed, plan, prueba_vencida_at, prueba_vencida_rec, trading_incluido")
     .eq("id", user.id)
     .maybeSingle();
 
@@ -1003,6 +1004,13 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
 
       {/* Plan gratis: las alertas inteligentes van de primero (pedido de Joel,
           22 oct 2026) para que no se pierdan; la campanita del topbar apunta aquí. */}
+      {/* Fin de la prueba → Gratis (1 dic 2026): qué activar para volver a tener chat y banco. */}
+      {profile.plan === "gratis" && profile.prueba_vencida_at && (
+        <PruebaTerminadaCard
+          trading={!!profile.trading_incluido}
+          rec={profile.prueba_vencida_rec as { plan?: string; razon?: string } | null}
+        />
+      )}
       {profile.plan === "gratis" && (
         <>
           <AlertasGratisCard alertas={alertasReglas} vistasIniciales={alertasVistasGratis} />

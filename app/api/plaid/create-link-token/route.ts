@@ -31,9 +31,16 @@ export async function POST(req: NextRequest) {
   // Cuenta de demostración (18 oct 2026): nunca se abre Plaid Link real — Plaid
   // mandaría un código por SMS al celular de quien hace la demo. El frontend
   // recibe demo:true y muestra una conexión simulada (demo-banco-modal.tsx).
-  const { data: perfilDemo } = await supabase.from("users").select("is_demo").eq("id", user.id).maybeSingle();
+  const { data: perfilDemo } = await supabase.from("users").select("is_demo, plan").eq("id", user.id).maybeSingle();
   if (perfilDemo?.is_demo) {
     return NextResponse.json({ demo: true });
+  }
+  // Plan Gratis: sin banco conectado (1 dic 2026, Joel: solo lo que nos sale barato).
+  if (perfilDemo?.plan === "gratis") {
+    return NextResponse.json(
+      { error: "Conectar tu banco es parte de los planes Core, Pro y Business. Actívalo en Configuración → Mi plan." },
+      { status: 403 }
+    );
   }
 
   if (!plaidConfigurado()) {

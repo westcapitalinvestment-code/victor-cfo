@@ -4,7 +4,7 @@ import { Suspense, useEffect, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { esPlanValido, esCicloValido, type PlanId, type Ciclo } from "@/lib/stripe";
-import { leerCookieTradingCliente, marcarCookieTradingCliente, PRECIO_CORE_TRADING } from "@/lib/trading-plan";
+import { borrarCookieTradingCliente, leerCookieTradingCliente, marcarCookieTradingCliente, PRECIO_CORE_TRADING } from "@/lib/trading-plan";
 
 // Página de respaldo del gate de pago. Un usuario cae aquí en 3 casos:
 // (1) el checkout automático de /registro falló (ej. Price ID mal
@@ -55,11 +55,18 @@ function CompletarPagoForm() {
   const [error, setError] = useState<string | null>(null);
   // Core + Trading (19 nov 2026): si llegó desde /trading, Core se muestra con Trading.
   const [esTrading, setEsTrading] = useState(false);
-  useEffect(() => setEsTrading(leerCookieTradingCliente()), []);
+  useEffect(() => {
+    // Desde el aviso de fin de prueba (plan Gratis, 1 dic 2026): ?trading=1 o 0.
+    const t = searchParams.get("trading");
+    if (t === "1") marcarCookieTradingCliente();
+    if (t === "0") borrarCookieTradingCliente();
+    setEsTrading(leerCookieTradingCliente());
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
   // Prueba vencida (28 nov 2026, Joel): si lo cancelado fue su prueba de 7 días,
   // se le dice claro que terminó (sin cobro), y se le preselecciona el plan que
   // le conviene según lo que usó (lib/plan-recomendado).
-  const [rec, setRec] = useState<{ plan: PlanId; trading: boolean; razon: string; pruebaVencida: boolean } | null>(null);
+  const [rec, setRec] = useState<{ plan: PlanId; trading: boolean; razon: string; pruebaVencida: boolean; enGratis?: boolean } | null>(null);
   useEffect(() => {
     if (auto) return;
     fetch("/api/plan-recomendado")
@@ -68,7 +75,7 @@ function CompletarPagoForm() {
         if (!j || !esPlanValido(j.plan)) return;
         setRec(j);
         if (!esPlanValido(planQuery)) setPlan(j.plan);
-        if (j.trading && j.plan === "core") {
+        if (j.trading && j.plan === "core" && searchParams.get("trading") !== "0") {
           marcarCookieTradingCliente();
           setEsTrading(true);
         }
@@ -155,7 +162,9 @@ function CompletarPagoForm() {
             <>
               <h1 className="mb-1 text-base font-medium">Tu prueba de 7 días terminó</h1>
               <p className="mb-1 text-sm text-muted">
-                No se te cobró nada y tus datos siguen aquí. Para seguir con VICTOR, activa tu plan.
+                {rec.enGratis
+                  ? "No se te cobró nada. Sigues en el plan Gratis; activa tu plan para volver a tener el chat con VICTOR y tu banco conectado."
+                  : "No se te cobró nada y tus datos siguen aquí. Para seguir con VICTOR, activa tu plan."}
               </p>
             </>
           ) : (
@@ -218,9 +227,15 @@ function CompletarPagoForm() {
           <button type="button" onClick={() => pagar()} className="vc-btn-primary mt-2" disabled={loading}>
             {loading ? "Conectando con Stripe..." : rec?.pruebaVencida ? `Activar ${planes.find((p) => p.id === plan)?.nombre ?? "mi plan"}` : "Continuar al pago"}
           </button>
-          <button type="button" onClick={cerrarSesion} className="text-center text-sm text-muted">
-            Prefiero salir por ahora
-          </button>
+          {rec?.enGratis ? (
+            <button type="button" onClick={() => router.push("/dashboard")} className="text-center text-sm text-muted">
+              Seguir en el plan Gratis
+            </button>
+          ) : (
+            <button type="button" onClick={cerrarSesion} className="text-center text-sm text-muted">
+              Prefiero salir por ahora
+            </button>
+          )}
         </div>
       </div>
     </div>

@@ -61,9 +61,9 @@ function correoD5(dias: number): Correo {
     asunto: dias <= 1 ? "Tu prueba termina mañana" : `Te quedan ${dias} días de prueba`,
     titulo: "¿Seguimos?",
     parrafos: [
-      "Tu prueba gratis está por terminar. ¿Qué plan te conviene? Pregúntale a VICTOR en el chat: ya conoce tus números (personales y de negocio) y te dice cuál, con el enlace para activarlo en un clic.",
+      "Tu prueba está por terminar. ¿Qué plan te conviene? Pregúntale a VICTOR en el chat: ya conoce tus números (personales y de negocio) y te dice cuál, con el enlace para activarlo en un clic.",
       "Core es para tus finanzas personales; Pro suma tu negocio; Business, si tienes empleados o varias cuentas de negocio.",
-      "Si no activas ninguno, tu prueba se cancela sola. Sin cargos.",
+      "Si no activas ninguno, pasas al plan Gratis sin cargos: sigues anotando tus números a mano, sin el chat con VICTOR ni tu banco conectado.",
     ],
     cta: "Preguntarle a VICTOR",
     path: "/dashboard",
@@ -139,4 +139,50 @@ export async function procesarNurturePrueba(supabase: SupabaseClient): Promise<{
     }
   }
   return { enviados, resultados };
+}
+
+// Fin de la prueba → plan Gratis (1 dic 2026, Joel). Lo manda el webhook de
+// Stripe una sola vez, cuando la prueba termina sin tarjeta.
+//   - Trading: "activa tu mentor financiero por $19.99".
+//   - Los demás (la prueba corre en Pro): el plan que VICTOR identificó según lo que usó.
+const NOMBRE_PLAN: Record<string, string> = { core: "Core", pro: "Pro", proplus: "Business" };
+const PRECIO_PLAN: Record<string, string> = { core: "$14.99", pro: "$49.99", proplus: "$99.99" };
+
+export function linkActivarTrasPrueba(trading: boolean, plan: string | null | undefined): string {
+  if (trading) return "/registro/completar-pago?plan=core&ciclo=mensual&trading=1";
+  const pl = plan && NOMBRE_PLAN[plan] ? plan : "core";
+  return `/registro/completar-pago?plan=${pl}&ciclo=mensual&trading=0`;
+}
+
+export async function enviarCorreoFinDePrueba(
+  u: { id: string; email: string | null; full_name: string | null },
+  trading: boolean,
+  rec: { plan: string; razon: string } | null,
+): Promise<{ sent: boolean; reason?: string }> {
+  const gratis =
+    "Tu cuenta sigue activa en el plan Gratis, sin costo: anotas tus números a mano y ves tu resumen. No se te cobró nada y tus datos siguen ahí.";
+  const correo: Correo = trading
+    ? {
+        asunto: "Terminó tu prueba: activa tu mentor financiero",
+        titulo: "Activa tu mentor financiero por $19.99 al mes",
+        parrafos: [
+          "Terminó tu prueba de 7 días. " + gratis,
+          "Lo que se pausó: el chat con VICTOR, tu panel de trading y el análisis de tus trades. Actívalo por $19.99 al mes y sigues donde lo dejaste.",
+        ],
+        cta: "Activar mi mentor financiero",
+        path: linkActivarTrasPrueba(true, "core"),
+      }
+    : {
+        asunto: "Terminó tu prueba: este es el plan que te conviene",
+        titulo: rec ? `VICTOR te recomienda ${NOMBRE_PLAN[rec.plan] ?? "Core"}` : "¿Seguimos?",
+        parrafos: [
+          "Terminó tu prueba de 7 días. " + gratis + " Lo que se pausó: el chat con VICTOR y tu banco conectado.",
+          rec
+            ? `${rec.razon} ${NOMBRE_PLAN[rec.plan] ?? "Core"} cuesta ${PRECIO_PLAN[rec.plan] ?? "$14.99"} al mes y lo activas con un clic.`
+            : "Activa tu plan y sigues donde lo dejaste.",
+        ],
+        cta: rec ? `Activar ${NOMBRE_PLAN[rec.plan] ?? "Core"}` : "Activar mi plan",
+        path: linkActivarTrasPrueba(false, rec?.plan),
+      };
+  return enviar({ ...u, plan: "gratis", prueba_hasta: null }, correo);
 }
