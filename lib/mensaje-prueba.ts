@@ -21,7 +21,7 @@ export function textoPlanPrueba(trading: boolean, rec: RecPrueba, terminada: boo
         : "Si quieres seguir con VICTOR, tu mentor financiero, son $19.99 al mes",
       texto: terminada
         ? "Es el mismo VICTOR que usaste en la prueba: el chat, tu panel de trading y tu guardián. No es nada adicional, solo sigues con él."
-        : "Es el mismo VICTOR que ya estás usando: el chat, tu panel de trading y tu guardián. No es nada adicional, solo sigues con él.",
+        : "", // últimos 2 días: basta con la primera línea (Joel, 2 dic 2026)
       cta: "Seguir con VICTOR — $19.99/mes",
     };
   const plan = rec?.plan && NOMBRE[rec.plan] ? rec.plan : "core";
