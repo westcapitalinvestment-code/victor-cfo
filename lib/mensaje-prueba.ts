@@ -18,7 +18,7 @@ export function textoPlanPrueba(trading: boolean, rec: RecPrueba, terminada: boo
       soloTrading: true,
       titulo: terminada
         ? "Sigue con VICTOR, tu mentor financiero, por $19.99 al mes"
-        : "Si quieres seguir con VICTOR, tu mentor financiero, son $19.99 al mes",
+        : "Puedes continuar con tu plan y la mentoría de VICTOR por tan solo $19.99 mensuales",
       texto: terminada
         ? "Es el mismo VICTOR que usaste en la prueba: el chat, tu panel de trading y tu guardián. No es nada adicional, solo sigues con él."
         : "", // últimos 2 días: basta con la primera línea (Joel, 2 dic 2026)
