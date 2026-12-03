@@ -82,6 +82,11 @@ export default function AxiSelectCard() {
               <li>Hay seis etapas. Cada una desbloquea más capital de Axi (hasta $1M) y una parte mayor de las ganancias (hasta 80%).</li>
             </ol>
 
+            <p className="mt-3 rounded-lg bg-black/5 p-3 text-[14px]">
+              <b>¿Prefieres empezar sin Axi Select?</b> Con el mismo botón puedes abrir una cuenta normal de Axi.
+              Esas cuentas no tienen un mínimo fijo de Axi, y más adelante puedes entrar a Axi Select cuando quieras.
+            </p>
+
             <h3 className="mt-4 text-[15px] font-semibold">Cómo te ayuda VICTOR</h3>
             <p className="mt-1 text-[14px]">
               El guardián, tus reglas y la bitácora miden lo mismo que Axi premia: consistencia y control del riesgo.
