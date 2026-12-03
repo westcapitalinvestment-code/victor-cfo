@@ -28,6 +28,7 @@ import { Anillo, BarrasMensuales, Calendario, CurvaCapital, nombreMes, type MesP
 import Estadisticas from "./estadisticas";
 import ReglasPropias, { type ReglaPropia } from "./reglas-propias";
 import PlanSugeridoCard from "./plan-sugerido";
+import AxiSelectCard from "./axi-select-card";
 import type { PlanSugerido } from "@/lib/trading-plan-sugerido";
 import NotificacionesToggle from "../notificaciones-toggle";
 import { PruebaPlan, CambiosPendientes } from "./prueba-plan";
@@ -837,6 +838,8 @@ function TradingContenido() {
       <p className="mb-4 text-[14px] text-muted">
         Esta herramienta organiza tus operaciones y mide si cumples tus propias reglas. No da señales, recomendaciones ni asesoría financiera, fiscal o legal.
       </p>
+
+      <AxiSelectCard />
 
       <datalist id="vt-simbolos">
         {Object.keys(SIMBOLOS).map((k) => (
