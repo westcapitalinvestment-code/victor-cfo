@@ -39,6 +39,10 @@ export default function EditarDocumentoPage() {
   const [sinVencimiento, setSinVencimiento] = useState(false);
   const [compartirContador, setCompartirContador] = useState(false);
   const [esPersonal, setEsPersonal] = useState(true);
+  // 3 dic 2026: mover un documento entre Personal y un negocio (antes no
+  // había cómo, y VICTOR le decía al usuario que sí existía el selector).
+  const [entityId, setEntityId] = useState<string>("");
+  const [entidades, setEntidades] = useState<{ id: string; name: string }[]>([]);
   const [fechaVencimientoOriginal, setFechaVencimientoOriginal] = useState("");
   const [archivosGuardados, setArchivosGuardados] = useState<ArchivoGuardado[]>([]);
   const [borrandoArchivoId, setBorrandoArchivoId] = useState<string | null>(null);
@@ -56,7 +60,7 @@ export default function EditarDocumentoPage() {
         return;
       }
 
-      const [{ data: doc, error: fetchError }, { data: archivos, error: archivosError }] = await Promise.all([
+      const [{ data: doc, error: fetchError }, { data: archivos, error: archivosError }, { data: ents }] = await Promise.all([
         supabase
           .from("documents")
           .select("id, nombre, tipo, fecha_vencimiento, entity_id, compartir_contador")
@@ -69,6 +73,7 @@ export default function EditarDocumentoPage() {
           .eq("document_id", params.id)
           .eq("owner_id", user.id)
           .order("created_at", { ascending: true }),
+        supabase.from("business_entities").select("id, name").eq("owner_id", user.id).order("name"),
       ]);
 
       if (fetchError || !doc) {
@@ -84,6 +89,8 @@ export default function EditarDocumentoPage() {
       setSinVencimiento(!doc.fecha_vencimiento);
       setCompartirContador(!!doc.compartir_contador);
       setEsPersonal(!doc.entity_id);
+      setEntityId(doc.entity_id ?? "");
+      setEntidades(ents ?? []);
       if (!archivosError && archivos) setArchivosGuardados(archivos);
       setFetching(false);
     })();
@@ -145,6 +152,7 @@ export default function EditarDocumentoPage() {
         tipo,
         fecha_vencimiento: sinVencimiento ? null : fechaVencimiento || null,
         compartir_contador: compartirContador,
+        entity_id: entityId || null,
         ...(cambioFecha && !sinVencimiento ? { alerta_90: false, alerta_30: false, alerta_7: false } : {}),
       })
       .eq("id", params.id);
@@ -221,6 +229,27 @@ export default function EditarDocumentoPage() {
           <label className="mb-1 block text-xs uppercase tracking-wide text-muted">Nombre del documento</label>
           <input className="vc-input" value={nombre} onChange={(e) => setNombre(e.target.value)} />
         </div>
+
+        {entidades.length > 0 && (
+          <div>
+            <label className="mb-1 block text-xs uppercase tracking-wide text-muted">Pertenece a</label>
+            <select
+              className="vc-input"
+              value={entityId}
+              onChange={(e) => {
+                setEntityId(e.target.value);
+                setEsPersonal(!e.target.value);
+              }}
+            >
+              <option value="">Personal</option>
+              {entidades.map((e) => (
+                <option key={e.id} value={e.id}>
+                  {e.name}
+                </option>
+              ))}
+            </select>
+          </div>
+        )}
 
         <div>
           <label className="mb-1 block text-xs uppercase tracking-wide text-muted">Tipo</label>

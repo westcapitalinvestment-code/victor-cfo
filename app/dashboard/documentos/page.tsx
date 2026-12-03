@@ -19,6 +19,9 @@ export default async function DocumentosPage() {
       .from("documents")
       .select("id, nombre, tipo, fecha_vencimiento, estado, subido_por_contable")
       .eq("owner_id", user.id)
+      // 3 dic 2026: solo los personales; los de un negocio viven en
+      // /dashboard/negocio/documentos (antes salían en los dos lados).
+      .is("entity_id", null)
       .order("fecha_vencimiento", { ascending: true, nullsFirst: false }),
     supabase.from("document_files").select("document_id").eq("owner_id", user.id),
   ]);

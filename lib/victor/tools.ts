@@ -209,6 +209,7 @@ export const VICTOR_TOOLS: Anthropic.Tool[] = [
           type: "string",
           description: "Fecha límite en formato YYYY-MM-DD, solo si el usuario la menciona. Omite el campo si no aplica.",
         },
+        entidad: { type: "string", description: "A quién pertenece: \"personal\" o el nombre (o parte del nombre) de uno de sus negocios, ej. \"VIP Medical\". Si el usuario tiene negocios y no dijo dónde va, PREGÚNTALE antes de llamar esta herramienta." },
       },
       required: ["nombre", "monto_objetivo"],
     },
@@ -271,6 +272,7 @@ export const VICTOR_TOOLS: Anthropic.Tool[] = [
         nombre: { type: "string", description: "Nombre del documento, ej. 'Licencia de conducir' o 'Póliza de auto'." },
         tipo: { type: "string", description: "Categoría breve: seguro, licencia, permiso, contrato, u otro." },
         fecha_vencimiento: { type: "string", description: "Fecha de vencimiento en formato YYYY-MM-DD, si el usuario la da." },
+        entidad: { type: "string", description: "A quién pertenece: \"personal\" o el nombre (o parte del nombre) de uno de sus negocios, ej. \"VIP Medical\". Si el usuario tiene negocios y no dijo dónde va, PREGÚNTALE antes de llamar esta herramienta." },
       },
       required: ["nombre"],
     },
@@ -561,13 +563,14 @@ export const VICTOR_TOOLS: Anthropic.Tool[] = [
       "póliza, la nueva vence en un año'). Busca el documento por nombre — si hay más de una coincidencia, " +
       "pregúntale al usuario cuál es antes de actualizar. Si cambias la fecha de vencimiento, el ciclo de " +
       "alertas (90/30/7 días) arranca de cero automáticamente para la nueva fecha — no hace falta que hagas " +
-      "nada más. Nunca inventes una fecha que el usuario no te dio.",
+      "nada más. Nunca inventes una fecha que el usuario no te dio. También sirve para MOVERLO entre Personal y un negocio (nueva_entidad).",
     input_schema: {
       type: "object",
       properties: {
         nombre_documento: { type: "string", description: "Nombre (o parte del nombre) del documento a actualizar, tal como está guardado, ej. 'marbete' o 'póliza de auto'." },
         nueva_fecha_vencimiento: { type: "string", description: "Nueva fecha de vencimiento en formato YYYY-MM-DD, si el usuario la dio." },
         nuevo_nombre: { type: "string", description: "Nuevo nombre para el documento, solo si el usuario pidió cambiarlo." },
+        nueva_entidad: { type: "string", description: "Para MOVER el documento: \"personal\" o el nombre (o parte del nombre) del negocio al que pertenece, ej. \"VIP Medical\". Úsalo cuando el usuario diga que un documento es de su negocio (o que es personal)." },
       },
       required: ["nombre_documento"],
     },
@@ -606,6 +609,7 @@ export const VICTOR_TOOLS: Anthropic.Tool[] = [
         hora: { type: "string", description: "Hora de la cita en formato HH:MM (24 horas), si el usuario la dio." },
         costo_estimado: { type: "number", description: "Costo aproximado en dólares, si el usuario lo mencionó o lo pudiste estimar con él." },
         notas: { type: "string", description: "Cualquier detalle adicional relevante — qué llevar, quién la refirió, etc." },
+        entidad: { type: "string", description: "A quién pertenece: \"personal\" o el nombre (o parte del nombre) de uno de sus negocios, ej. \"VIP Medical\". Si el usuario tiene negocios y no dijo dónde va, PREGÚNTALE antes de llamar esta herramienta." },
       },
       required: ["titulo", "fecha"],
     },
@@ -2205,6 +2209,8 @@ export async function executeVictorTool(
       }
       const montoActual = Number.isFinite(Number(input.monto_actual)) ? Number(input.monto_actual) : 0;
       const fechaObjetivo = typeof input.fecha_objetivo === "string" ? input.fecha_objetivo : null;
+      const ent = await resolverEntidadDocumento(supabase, ownerId, typeof input.entidad === "string" ? input.entidad : "");
+      if (!ent.ok) return { ok: false, message: ent.message };
 
       const { error } = await supabase.from("goals").insert({
         owner_id: ownerId,
@@ -2212,10 +2218,11 @@ export async function executeVictorTool(
         target_amount: montoObjetivo,
         current_amount: montoActual,
         target_date: fechaObjetivo,
+        entity_id: ent.entityId,
       });
 
       if (error) return { ok: false, message: `No se pudo crear la meta: ${error.message}` };
-      return { ok: true, message: `Meta "${nombre}" creada con objetivo de $${montoObjetivo}.` };
+      return { ok: true, message: `Meta "${nombre}" creada en Metas de ${ent.nombre} con objetivo de $${montoObjetivo}.` };
     }
 
     case "actualizar_progreso_meta": {
@@ -2324,16 +2331,19 @@ export async function executeVictorTool(
       if (!nombre) return { ok: false, message: "Falta el nombre del documento." };
       const tipo = typeof input.tipo === "string" ? input.tipo : "otro";
       const fechaVencimiento = typeof input.fecha_vencimiento === "string" ? input.fecha_vencimiento : null;
+      const ent = await resolverEntidadDocumento(supabase, ownerId, typeof input.entidad === "string" ? input.entidad : "");
+      if (!ent.ok) return { ok: false, message: ent.message };
 
       const { error } = await supabase.from("documents").insert({
         owner_id: ownerId,
         nombre,
         tipo,
         fecha_vencimiento: fechaVencimiento,
+        entity_id: ent.entityId,
       });
 
       if (error) return { ok: false, message: `No se pudo guardar el documento: ${error.message}` };
-      return { ok: true, message: `Documento "${nombre}" guardado en Documentos${fechaVencimiento ? `, vence ${fechaVencimiento}` : ""}.` };
+      return { ok: true, message: `Documento "${nombre}" guardado en Documentos de ${ent.nombre}${fechaVencimiento ? `, vence ${fechaVencimiento}` : ""}.` };
     }
 
     case "categorizar_transaccion": {
@@ -3350,8 +3360,15 @@ export async function executeVictorTool(
 
       const nuevaFecha = input.nueva_fecha_vencimiento ? String(input.nueva_fecha_vencimiento).trim() : null;
       const nuevoNombre = input.nuevo_nombre ? String(input.nuevo_nombre).trim() : null;
-      if (!nuevaFecha && !nuevoNombre) {
-        return { ok: false, message: "No hay nada que actualizar — falta la nueva fecha de vencimiento o el nuevo nombre." };
+      const textoEntidad = typeof input.nueva_entidad === "string" ? input.nueva_entidad.trim() : "";
+      if (!nuevaFecha && !nuevoNombre && !textoEntidad) {
+        return { ok: false, message: "No hay nada que actualizar — falta la nueva fecha, el nuevo nombre o a quién pertenece." };
+      }
+      let nuevaEntidad: { entityId: string | null; nombre: string } | null = null;
+      if (textoEntidad) {
+        const ent = await resolverEntidadDocumento(supabase, ownerId, textoEntidad);
+        if (!ent.ok) return { ok: false, message: ent.message };
+        nuevaEntidad = { entityId: ent.entityId, nombre: ent.nombre };
       }
 
       const { data: candidatos, error: buscarError } = await supabase
@@ -3378,6 +3395,7 @@ export async function executeVictorTool(
       const cambios: Record<string, unknown> = {};
       if (nuevoNombre) cambios.nombre = nuevoNombre;
       if (nuevaFecha) cambios.fecha_vencimiento = nuevaFecha;
+      if (nuevaEntidad) cambios.entity_id = nuevaEntidad.entityId;
       // Igual que en el formulario de editar: si cambió la fecha, resetea
       // las 3 banderas de alerta para que el ciclo 90/30/7 arranque de
       // cero con la nueva fecha — si no, un documento que ya había avisado
@@ -3393,7 +3411,7 @@ export async function executeVictorTool(
 
       return {
         ok: true,
-        message: `Actualicé "${nuevoNombre ?? doc.nombre}"${nuevaFecha ? ` — nueva fecha de vencimiento: ${nuevaFecha}` : ""}.`,
+        message: `Actualicé "${nuevoNombre ?? doc.nombre}"${nuevaFecha ? ` — nueva fecha de vencimiento: ${nuevaFecha}` : ""}${nuevaEntidad ? ` — ahora está en Documentos de ${nuevaEntidad.nombre}` : ""}.`,
       };
     }
 
@@ -3434,6 +3452,8 @@ export async function executeVictorTool(
       const hora = typeof input.hora === "string" && input.hora.trim() ? input.hora.trim() : null;
       const costoEstimado = Number.isFinite(Number(input.costo_estimado)) ? Number(input.costo_estimado) : null;
       const notas = typeof input.notas === "string" && input.notas.trim() ? input.notas.trim() : null;
+      const ent = await resolverEntidadDocumento(supabase, ownerId, typeof input.entidad === "string" ? input.entidad : "");
+      if (!ent.ok) return { ok: false, message: ent.message };
 
       const { error } = await supabase.from("citas").insert({
         owner_id: ownerId,
@@ -3442,6 +3462,7 @@ export async function executeVictorTool(
         hora,
         costo_estimado: costoEstimado,
         notas,
+        entity_id: ent.entityId,
       });
 
       if (error) return { ok: false, message: `No se pudo guardar la cita: ${error.message}` };
@@ -6016,4 +6037,23 @@ export async function executeVictorTool(
     default:
       return { ok: false, message: `Herramienta desconocida: ${toolName}.` };
   }
+}
+
+// 3 dic 2026: resolver "personal" / nombre de negocio a entity_id para Documentos, Metas y Citas.
+async function resolverEntidadDocumento(
+  supabase: ReturnType<typeof createClient>,
+  ownerId: string,
+  texto: string
+): Promise<{ ok: true; entityId: string | null; nombre: string } | { ok: false; message: string }> {
+  const t = texto.trim();
+  if (!t || /^personal(es)?$/i.test(t)) return { ok: true, entityId: null, nombre: "Personal" };
+  const { data: ents, error } = await supabase.from("business_entities").select("id, name").eq("owner_id", ownerId);
+  if (error) return { ok: false, message: `No pude buscar sus negocios: ${error.message}` };
+  const lista = ents ?? [];
+  if (lista.length === 0) return { ok: false, message: "El usuario no tiene negocios creados en VICTOR; el documento solo puede ser personal." };
+  const norm = (x: string) => x.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const coinciden = lista.filter((e) => norm(e.name).includes(norm(t)) || norm(t).includes(norm(e.name)));
+  if (coinciden.length === 1) return { ok: true, entityId: coinciden[0].id, nombre: coinciden[0].name };
+  if (coinciden.length > 1) return { ok: false, message: `Hay varios negocios parecidos a "${t}" (${coinciden.map((e) => e.name).join(", ")}). Pregúntale cuál.` };
+  return { ok: false, message: `No encontré un negocio llamado "${t}". Sus negocios son: ${lista.map((e) => e.name).join(", ")}.` };
 }
