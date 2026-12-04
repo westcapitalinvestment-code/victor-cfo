@@ -568,6 +568,24 @@ export default function LandingPage() {
                 </div>
               </div>
             </div>
+            {/* Nómina (4 dic 2026, Joel: "no lo veo en los addons"): addon de
+                $24.99/mes desde el 19 oct (lib/stripe.ts priceIdAddonNomina), sin
+                límite de empleados. Faltaba en esta lista. */}
+            <div className={styles.addonCard}>
+              <div className={styles.addonIcon}>🧾</div>
+              <div>
+                <div className={styles.addonName}>
+                  Nómina
+                  <div style={{ fontSize: "0.7rem", color: "var(--teal-mid)", fontWeight: 600, marginTop: "0.2rem" }}>
+                    Plan Pro
+                  </div>
+                </div>
+                <div className={styles.addonDesc}>
+                  $24.99/mes · empleados ilimitados · nómina de Puerto Rico con retenciones, costo patronal, vacaciones y
+                  enfermedad, talonarios y reportes (941 y acumulados). Tu contable también puede correrla desde su portal
+                </div>
+              </div>
+            </div>
             <div className={styles.addonCard}>
               <div className={styles.addonIcon}>👥</div>
               <div>
