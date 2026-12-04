@@ -379,6 +379,8 @@ export default async function DashboardPage({ searchParams }: { searchParams: { 
     .from("documents")
     .select("id, nombre, fecha_vencimiento")
     .eq("owner_id", user.id)
+    // Solo documentos personales: los de un negocio salen en su dashboard (bug 4 dic 2026).
+    .is("entity_id", null)
     .eq("estado", "activo")
     .not("fecha_vencimiento", "is", null)
     .lte("fecha_vencimiento", en90dias)

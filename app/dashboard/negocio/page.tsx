@@ -137,6 +137,7 @@ export default async function InicioNegocioPage({ searchParams }: { searchParams
         .select("id, nombre, fecha_vencimiento")
         .eq("owner_id", user.id)
         .eq("entity_id", entidadId)
+        .eq("estado", "activo")
         .not("fecha_vencimiento", "is", null)
         .order("fecha_vencimiento", { ascending: true }),
       supabase
@@ -322,8 +323,10 @@ export default async function InicioNegocioPage({ searchParams }: { searchParams
 
   const en30dias = new Date();
   en30dias.setDate(en30dias.getDate() + 30);
-  const en30diasISO = en30dias.toISOString().slice(0, 10);
-  const documentosPorVencer = (documentos ?? []).filter((d) => d.fecha_vencimiento && d.fecha_vencimiento <= en30diasISO);
+  // Misma ventana de 90 días que el dashboard Personal (4 dic 2026): con 30 días un documento
+  // que vence en 59 no salía en ningún lado.
+  const en90diasISO = new Date(en30dias.getTime() + 60 * 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
+  const documentosPorVencer = (documentos ?? []).filter((d) => d.fecha_vencimiento && d.fecha_vencimiento <= en90diasISO);
 
   // Resumen y proyección (5 sept 2026) — reemplaza el tab "Resumen" que se
   // quitó. Mismo cálculo que dashboard/page.tsx (Personal), pero SOLO con
