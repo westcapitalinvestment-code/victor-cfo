@@ -45,13 +45,13 @@ export async function POST(req: NextRequest) {
       meta_lead_id: txt("lead_id") || null,
       detenido_razon: usuario ? "es_usuario" : null,
     })
-    .select("id, nombre")
+    .select("id, nombre, anuncio")
     .single();
   if (error || !lead) return NextResponse.json({ error: error?.message ?? "No se pudo guardar." }, { status: 500 });
   if (usuario) return NextResponse.json({ ok: true, ya_usuario: true });
 
   const { data: cfg } = await admin.from("mkt_config").select("direccion_fisica").eq("id", 1).maybeSingle();
-  const msg = armarCorreoLead(1, { nombre: lead.nombre });
+  const msg = armarCorreoLead(1, { nombre: lead.nombre, anuncio: lead.anuncio });
   const r = await enviarCorreoLead({ to: email, leadId: lead.id, ...msg, direccionFisica: String(cfg?.direccion_fisica || "") });
   await admin
     .from("leads_meta")

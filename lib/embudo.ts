@@ -19,6 +19,9 @@ const PERMITIDOS = [
   "tarjetas_resultado",
   "clic_tarjetas_registro",
   "vista_registro",
+  // 5 dic 2026: landing de fugas (negocio)
+  "vista_fugas",
+  "clic_fugas_registro",
 ] as const;
 export type EventoEmbudo = (typeof PERMITIDOS)[number];
 export const EVENTOS_EMBUDO: readonly string[] = PERMITIDOS;

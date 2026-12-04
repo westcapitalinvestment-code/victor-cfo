@@ -21,7 +21,7 @@ export async function GET(req: NextRequest) {
 
   const { data: candidatos } = await admin
     .from("leads_meta")
-    .select("id, email, nombre, paso, ultimo_envio_at, errores")
+    .select("id, email, nombre, anuncio, paso, ultimo_envio_at, errores")
     .is("baja_at", null)
     .is("detenido_razon", null)
     .gte("paso", 1)
@@ -49,7 +49,7 @@ export async function GET(req: NextRequest) {
       continue;
     }
     const paso = (c.paso + 1) as 2 | 3;
-    const msg = armarCorreoLead(paso, { nombre: c.nombre });
+    const msg = armarCorreoLead(paso, { nombre: c.nombre, anuncio: c.anuncio });
     const r = await enviarCorreoLead({ to: c.email, leadId: c.id, ...msg, direccionFisica: direccion });
     if (r.sent) {
       enviados++;

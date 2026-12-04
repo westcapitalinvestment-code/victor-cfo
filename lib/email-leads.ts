@@ -31,12 +31,54 @@ function esc(s: string): string {
   return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 }
 
+// 5 dic 2026: los leads del anuncio de fugas (negocio) reciben su propia serie.
+// Se reconocen por el nombre del anuncio (Make manda "anuncio" = Ad name).
+export function esLeadFugas(anuncio?: string | null): boolean {
+  return !!anuncio && anuncio.toLowerCase().includes("fuga");
+}
+
+function correoLeadFugas(paso: 1 | 2 | 3, hola: string): { asunto: string; lineas: string[]; boton: { texto: string; url: string } } {
+  const registro = `${SITE_URL}/registro?plan=pro&ciclo=mensual&trading=0&origen=lead_meta&utm_source=meta&utm_medium=formulario&utm_campaign=fugas-form`;
+  if (paso === 1)
+    return {
+      asunto: "Tu reporte de fugas está listo para empezar",
+      lineas: [
+        hola,
+        "Gracias por pedir tu reporte de fugas de VICTOR CFO.",
+        "VICTOR revisa los movimientos de tu negocio y te enseña lo que se está yendo sin que te des cuenta: cargos del banco, suscripciones que ya nadie usa, cobros duplicados, gastos que suben y facturas sin cobrar.",
+        "Son 3 pasos: creas tu negocio, conectas la cuenta comercial (solo lectura) y subes en PDF o CSV los estados de los meses que falten para completar el año. Pruébalo 7 días, sin tarjeta.",
+      ],
+      boton: { texto: "Ver las fugas de mi negocio", url: registro },
+    };
+  if (paso === 2)
+    return {
+      asunto: "¿Cuándo fue la última vez que revisaste tus estados línea por línea?",
+      lineas: [
+        hola,
+        "Casi ningún dueño de negocio tiene tiempo de revisar sus estados de cuenta línea por línea. Ahí es donde se esconden los cobros que se repiten y los cargos del banco.",
+        "A un dueño de negocio le apareció un cobro de $38 al mes que creía cancelado: $456 al año por nada. VICTOR los encuentra por ti en minutos.",
+        "Tu acceso de 7 días sigue disponible.",
+      ],
+      boton: { texto: "Hacer mi reporte", url: registro },
+    };
+  return {
+    asunto: "Último mensaje de nuestra parte",
+    lineas: [
+      hola,
+      "Este es el último correo de esta serie. Si quieres ver tu reporte de fugas, tu acceso de 7 días sin tarjeta sigue listo para cuando lo necesites.",
+      "Si no es el momento, no hay problema: no te escribiremos más sobre esto.",
+    ],
+    boton: { texto: "Empezar ahora", url: registro },
+  };
+}
+
 export function armarCorreoLead(
   paso: 1 | 2 | 3,
-  v: { nombre?: string | null }
+  v: { nombre?: string | null; anuncio?: string | null }
 ): { asunto: string; lineas: string[]; boton: { texto: string; url: string } } {
   const nombre = (v.nombre || "").trim().split(/\s+/)[0];
   const hola = nombre ? `Hola ${nombre},` : "Hola,";
+  if (esLeadFugas(v.anuncio)) return correoLeadFugas(paso, hola);
   const registro = `${SITE_URL}/registro?origen=lead_meta&utm_source=meta&utm_medium=formulario&utm_campaign=tarjetas-form`;
 
   if (paso === 1)
