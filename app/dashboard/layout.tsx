@@ -13,6 +13,8 @@ import PinGate from "./pin-gate";
 import SessionTimeoutGate from "./session-timeout-gate";
 import NativeBootstrap from "./native-bootstrap";
 import CuentaRegresivaPrueba from "./cuenta-regresiva-prueba";
+import GuiaPrueba from "./guia-prueba";
+import { pasosPrueba, type Paso, type Ruta } from "@/lib/ruta-prueba";
 import { planRecomendado } from "@/lib/plan-recomendado";
 
 export default async function DashboardLayout({ children }: { children: React.ReactNode }) {
@@ -47,6 +49,8 @@ export default async function DashboardLayout({ children }: { children: React.Re
   let firmaLogoUrl: string | null = null;
   let tradingBadge = false;
   let prueba: { dias: number; trading: boolean; rec: { plan: string; razon: string } | null } | null = null;
+  // Guía de la prueba por ruta (5 dic 2026): el próximo paso, todos los días.
+  let guia: { ruta: Ruta; pasos: Paso[] } | null = null;
   try {
     const supabase = createClient();
     const {
@@ -63,7 +67,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
 
       const { data: userRow } = await supabase
         .from("users")
-        .select("full_name, plan, referred_by, billed_by_firma_id, trading_incluido, trading_activo, prueba_hasta")
+        .select("full_name, plan, referred_by, billed_by_firma_id, trading_incluido, trading_activo, prueba_hasta, ruta_prueba, origen, prueba_guia")
         .eq("id", user.id)
         .maybeSingle();
       // Cliente traído por un contador (Firma Accountant): se lee el nombre de
@@ -96,6 +100,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
         // El plan recomendado solo hace falta en los últimos 2 días (cuando sale el aviso).
         const rec = dias <= 2 ? await planRecomendado(createAdminClient(), user.id).catch(() => null) : null;
         prueba = { dias, trading, rec };
+        if (!trading && dias > 2) guia = await pasosPrueba(supabase, user.id, userRow ?? {}).catch(() => null);
       }
 
       const esPro = plan === "pro" || plan === "proplus";
@@ -133,6 +138,7 @@ export default async function DashboardLayout({ children }: { children: React.Re
           conTrading={tradingBadge}
           enPrueba={!!prueba}
         />
+        {prueba && guia && prueba.dias > 2 && <GuiaPrueba ruta={guia.ruta} pasos={guia.pasos} dias={prueba.dias} />}
         {prueba && prueba.dias <= 2 && <CuentaRegresivaPrueba dias={prueba.dias} trading={prueba.trading} rec={prueba.rec} />}
         <BadgeUpdater />
         <AutoRefresh />

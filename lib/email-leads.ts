@@ -37,7 +37,7 @@ export function armarCorreoLead(
 ): { asunto: string; lineas: string[]; boton: { texto: string; url: string } } {
   const nombre = (v.nombre || "").trim().split(/\s+/)[0];
   const hola = nombre ? `Hola ${nombre},` : "Hola,";
-  const registro = `${SITE_URL}/registro?origen=lead_meta`;
+  const registro = `${SITE_URL}/registro?origen=lead_meta&utm_source=meta&utm_medium=formulario&utm_campaign=tarjetas-form`;
 
   if (paso === 1)
     return {
