@@ -2166,8 +2166,8 @@ async function etiquetasDeOrigen(
 
   const [plaidRes, manualRes, entRes] = await Promise.all([
     plaidIds.length
-      ? supabase.from("plaid_accounts").select("id, name, nickname, mask, entity_id").eq("owner_id", ownerId).in("id", plaidIds)
-      : Promise.resolve({ data: [] as Array<{ id: string; name: string | null; nickname: string | null; mask: string | null; entity_id: string | null }> }),
+      ? supabase.from("plaid_accounts").select("plaid_account_id, name, nickname, mask, entity_id").eq("owner_id", ownerId).in("plaid_account_id", plaidIds)
+      : Promise.resolve({ data: [] as Array<{ plaid_account_id: string; name: string | null; nickname: string | null; mask: string | null; entity_id: string | null }> }),
     manualIds.length
       ? supabase.from("manual_accounts").select("id, name, mask, es_negocio, entity_id").eq("owner_id", ownerId).in("id", manualIds)
       : Promise.resolve({ data: [] as Array<{ id: string; name: string | null; mask: string | null; es_negocio: boolean | null; entity_id: string | null }> }),
@@ -2175,7 +2175,10 @@ async function etiquetasDeOrigen(
   ]);
   const nombreEntidad = new Map((entRes.data ?? []).map((e) => [e.id as string, e.name as string]));
 
-  const plaidPorId = new Map((plaidRes.data ?? []).map((a) => [a.id as string, a]));
+  // OJO (bug real, 4 dic 2026): transactions.plaid_account_id guarda el account_id
+  // DE PLAID (plaid_accounts.plaid_account_id), no nuestro plaid_accounts.id. Antes se
+  // buscaba por "id" y TODAS las transacciones de Plaid salían "origen desconocido".
+  const plaidPorId = new Map((plaidRes.data ?? []).map((a) => [a.plaid_account_id as string, a]));
   const manualPorId = new Map((manualRes.data ?? []).map((a) => [a.id as string, a]));
 
   for (const t of txs) {
