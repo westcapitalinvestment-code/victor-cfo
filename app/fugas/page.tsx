@@ -63,6 +63,11 @@ export default function FugasLanding() {
               Ver las fugas de mi negocio →
             </Link>
             <p className="mt-3 text-center text-sm text-[#7D8A96]">Prueba 7 días · sin tarjeta · cancelas cuando quieras</p>
+            <p className="mt-2 text-center text-sm">
+              <Link href={`/fugas/diagnostico?${utm}`} className="text-[#19E68C] underline underline-offset-4">
+                ¿No sabes si te aplica? Haz el diagnóstico de 1 minuto
+              </Link>
+            </p>
           </div>
         </section>
 

@@ -37,8 +37,31 @@ export function esLeadFugas(anuncio?: string | null): boolean {
   return !!anuncio && anuncio.toLowerCase().includes("fuga");
 }
 
-function correoLeadFugas(paso: 1 | 2 | 3, hola: string): { asunto: string; lineas: string[]; boton: { texto: string; url: string } } {
-  const registro = `${SITE_URL}/registro?plan=pro&ciclo=mensual&trading=0&origen=lead_meta&utm_source=meta&utm_medium=formulario&utm_campaign=fugas-form`;
+// 4 dic 2026: leads del diagnóstico web (/fugas/diagnostico). Entran con
+// anuncio "Fugas diagnóstico web", así que también siguen la serie de fugas,
+// pero el correo 1 habla del diagnóstico y el aviso legal dice que vino de la web.
+export function esLeadDiagnostico(anuncio?: string | null): boolean {
+  return !!anuncio && anuncio.toLowerCase().includes("diagn");
+}
+const MOTIVO_WEB =
+  "Recibes este mensaje porque hiciste el diagnóstico de fugas en victorcfo.com y nos dejaste tu correo. " +
+  "Es un mensaje comercial de VICTOR CFO, un producto de West Capital Ventures LLC.";
+
+function correoLeadFugas(paso: 1 | 2 | 3, hola: string, diagnostico = false): { asunto: string; lineas: string[]; boton: { texto: string; url: string } } {
+  const registro = diagnostico
+    ? `${SITE_URL}/registro?plan=pro&ciclo=mensual&trading=0&origen=diagnostico&utm_source=web&utm_medium=diagnostico&utm_campaign=fugas-diagnostico`
+    : `${SITE_URL}/registro?plan=pro&ciclo=mensual&trading=0&origen=lead_meta&utm_source=meta&utm_medium=formulario&utm_campaign=fugas-form`;
+  if (paso === 1 && diagnostico)
+    return {
+      asunto: "Tu diagnóstico de fugas: cómo VICTOR lo hace por ti",
+      lineas: [
+        hola,
+        "Gracias por hacer el diagnóstico. Las 5 preguntas son cosas que casi ningún dueño de negocio hace, y no es por descuido: no hay tiempo.",
+        "VICTOR las hace por ti. Revisa línea por línea los movimientos de tu cuenta comercial, encuentra suscripciones y cobros que se repiten, te avisa cuando algo sube de precio, sigue las facturas sin cobrar y organiza los 12 meses en un solo lugar.",
+        "Son 3 pasos: creas tu negocio, conectas la cuenta comercial (solo lectura) y subes en PDF o CSV los meses que falten. Al final ves tu reporte de fugas. Pruébalo 7 días, sin tarjeta.",
+      ],
+      boton: { texto: "Ver las fugas de mi negocio", url: registro },
+    };
   if (paso === 1)
     return {
       asunto: "Tu reporte de fugas está listo para empezar",
@@ -75,9 +98,10 @@ function correoLeadFugas(paso: 1 | 2 | 3, hola: string): { asunto: string; linea
 export function armarCorreoLead(
   paso: 1 | 2 | 3,
   v: { nombre?: string | null; anuncio?: string | null }
-): { asunto: string; lineas: string[]; boton: { texto: string; url: string } } {
+): { asunto: string; lineas: string[]; boton: { texto: string; url: string }; motivo?: string } {
   const nombre = (v.nombre || "").trim().split(/\s+/)[0];
   const hola = nombre ? `Hola ${nombre},` : "Hola,";
+  if (esLeadDiagnostico(v.anuncio)) return { ...correoLeadFugas(paso, hola, true), motivo: MOTIVO_WEB };
   if (esLeadFugas(v.anuncio)) return correoLeadFugas(paso, hola);
   const registro = `${SITE_URL}/registro?origen=lead_meta&utm_source=meta&utm_medium=formulario&utm_campaign=tarjetas-form`;
 
@@ -121,6 +145,7 @@ export async function enviarCorreoLead(p: {
   lineas: string[];
   boton: { texto: string; url: string };
   direccionFisica: string;
+  motivo?: string;
 }): Promise<{ sent: boolean; reason?: string }> {
   if (!resend) return { sent: false, reason: "RESEND_API_KEY no está configurada." };
   const from = process.env.CONTACTOS_FROM_EMAIL || process.env.MKT_FROM_EMAIL || process.env.RESEND_FROM_EMAIL;
@@ -129,6 +154,7 @@ export async function enviarCorreoLead(p: {
 
   const baja = urlBajaLead(p.leadId);
   const motivo =
+    p.motivo ||
     "Recibes este mensaje porque pediste información de VICTOR CFO en un formulario de Facebook o Instagram. " +
     "Es un mensaje comercial de VICTOR CFO, un producto de West Capital Ventures LLC.";
   const texto = [...p.lineas, `${p.boton.texto}: ${p.boton.url}`, `— VICTOR CFO\nUn producto de West Capital Ventures LLC · ${SITE_URL}`].join("\n\n");
