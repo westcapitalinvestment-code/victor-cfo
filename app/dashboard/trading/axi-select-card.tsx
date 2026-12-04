@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 
 // Tarjeta de Axi Select en Trading (3 dic 2026, Joel). Reglas:
 // - VICTOR NO recomienda cuánto depositar: el mínimo de $500 se presenta como
@@ -15,8 +16,10 @@ const CLAVE_ACEPTO = "victor_axi_select_acepto";
 export default function AxiSelectCard() {
   const [abierto, setAbierto] = useState(false);
   const [acepto, setAcepto] = useState(false);
+  const [montado, setMontado] = useState(false);
 
   useEffect(() => {
+    setMontado(true);
     try {
       if (localStorage.getItem(CLAVE_ACEPTO) === "1") setAcepto(true);
     } catch {
@@ -48,26 +51,29 @@ export default function AxiSelectCard() {
               Axi Select · Programa de capital
             </p>
             <p className="mt-1 text-[18px] font-bold leading-snug">Tu disciplina puede ganarte capital para operar</p>
-            <p className="mt-1 text-[14px] opacity-90">Hasta $1M del capital de Axi y hasta 80% de las ganancias. Gratis para unirse.</p>
+            <p className="mt-1 text-[14px] opacity-90">Hasta $1M del capital de Axi y hasta 80% de las ganancias. Sin cuota de inscripción.</p>
           </div>
           <span className="shrink-0 rounded-full bg-white/15 px-3 py-1.5 text-[13px] font-semibold">Ver cómo →</span>
         </div>
         <p className="mt-3 text-[11px] opacity-75">VICTOR es partner autorizado de Axi · El trading tiene alto riesgo de pérdida</p>
       </button>
 
-      {abierto && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/50 sm:items-center" onClick={() => setAbierto(false)}>
+      {abierto && montado && createPortal(
+        // Portal al <body> con z-index alto: así el modal queda por encima del header y la
+        // barra de navegación, y nunca se corta por arriba (3 dic 2026, Joel).
+        <div className="fixed inset-0 z-[1000] flex items-end justify-center bg-black/50 sm:items-center sm:p-4" onClick={() => setAbierto(false)}>
           <div
-            className="max-h-[88vh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-white p-5 sm:rounded-2xl"
+            className="flex max-h-[85dvh] w-full max-w-lg flex-col overflow-hidden rounded-t-2xl bg-white sm:rounded-2xl"
             onClick={(e) => e.stopPropagation()}
             role="dialog"
             aria-modal="true"
             aria-labelledby="axi-select-titulo"
           >
-            <div className="mb-3 flex items-start justify-between gap-3">
+            <div className="flex shrink-0 items-center justify-between gap-3 border-b border-black/10 px-5 py-3">
               <h2 id="axi-select-titulo" className="text-lg font-semibold">Axi Select</h2>
-              <button onClick={() => setAbierto(false)} className="text-muted" aria-label="Cerrar">✕</button>
+              <button onClick={() => setAbierto(false)} className="text-muted text-lg" aria-label="Cerrar">✕</button>
             </div>
+            <div className="overflow-y-auto px-5 pb-5 pt-4">
 
             <p className="text-[15px]">
               Axi Select es el programa de Axi para traders disciplinados: operas tu propia cuenta y, según tu
@@ -116,8 +122,10 @@ export default function AxiSelectCard() {
               Abrir mi cuenta en Axi
             </button>
             <p className="mt-2 text-center text-[12px] text-muted">Se abre el sitio de Axi en otra pestaña.</p>
+            </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </>
   );
