@@ -465,6 +465,19 @@ export default async function InicioNegocioPage({ searchParams }: { searchParams
         )}
       </div>
 
+      {/* Reporte de fugas (5 dic 2026): lo que se le va al negocio sin darse cuenta. */}
+      <Link
+        href="/dashboard/negocio/fugas"
+        className="mb-3 mt-3 flex items-center justify-between rounded-lg border p-3"
+        style={{ borderColor: "#d44c3d", background: "rgba(212,76,61,.06)" }}
+      >
+        <span className="text-sm">
+          <span className="font-medium">🔍 Reporte de fugas</span>
+          <span className="block text-[11px] text-muted">Cargos del banco, suscripciones, duplicados y facturas sin cobrar</span>
+        </span>
+        <span className="text-xs font-medium" style={{ color: "#d44c3d" }}>Ver →</span>
+      </Link>
+
       {/* Tarjeta de referidos — MISMA posición que Personal (dashboard/page.tsx):
           justo debajo del balance, antes de Gastos Pendientes. Antes vivía al
           final de la página, después de Resumen y Proyección, así que quedaba

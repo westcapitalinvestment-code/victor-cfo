@@ -130,7 +130,7 @@ export async function pasosPrueba(supabase: SupabaseClient, userId: string, u: G
         titulo: "Crea tu negocio en VICTOR",
         texto: "Nombre y tipo de negocio. Así separamos lo del negocio de lo personal.",
         cta: "Crear mi negocio",
-        path: "/dashboard/entidades",
+        path: "/dashboard/entidades/nueva",
         hecho: entIds.length > 0,
       },
       {
