@@ -83,6 +83,10 @@
     {
       "path": "/api/cron/fin-pruebas",
       "schedule": "7 * * * *"
+    },
+    {
+      "path": "/api/cron/leads-meta",
+      "schedule": "10 15 * * *"
     }
   ]
 }
