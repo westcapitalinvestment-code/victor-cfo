@@ -7,7 +7,7 @@ export default function PoliticaPrivacidadPage() {
   return (
     <div className="mx-auto max-w-2xl px-6 py-12 text-sm leading-relaxed text-[#1a1a1a]">
       <h1 className="mb-1 text-xl font-semibold">Política de Privacidad de VICTOR CFO</h1>
-      <p className="mb-6 text-xs text-gray-500">Última actualización: 6 de octubre de 2026</p>
+      <p className="mb-6 text-xs text-gray-500">Última actualización: 4 de diciembre de 2026</p>
 
       <p className="mb-4">
         VICTOR CFO es un producto de West Capital Ventures LLC (&quot;WCV&quot;, &quot;nosotros&quot;). Esta
@@ -107,6 +107,13 @@ export default function PoliticaPrivacidadPage() {
         medición de anuncios, actualizaremos esta política antes y te daremos la opción de rechazarlas.
         Si haces clic en uno de nuestros anuncios, la red social donde lo viste puede registrar ese clic
         según sus propias políticas.
+      </p>
+      <p className="mb-4">
+        <strong>Formularios de Facebook e Instagram.</strong> Si pides información de VICTOR CFO en un formulario
+        dentro de Facebook o Instagram, Meta nos envía los datos que tú escribes en ese formulario (tu nombre y
+        tu correo). Los usamos solo para enviarte tu acceso a la prueba y hasta dos recordatorios. Cada correo
+        trae un enlace para darte de baja, y no te escribimos más si te das de baja o si ya creaste tu cuenta.
+        No vendemos estos datos ni los usamos para otra cosa.
       </p>
 
       <h2 className="mb-2 mt-6 text-base font-semibold">5. Quién más puede ver tus datos dentro del Servicio</h2>
