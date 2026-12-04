@@ -81,8 +81,8 @@ export async function enviarCorreoLead(p: {
   direccionFisica: string;
 }): Promise<{ sent: boolean; reason?: string }> {
   if (!resend) return { sent: false, reason: "RESEND_API_KEY no está configurada." };
-  const from = process.env.CONTACTOS_FROM_EMAIL || process.env.MKT_FROM_EMAIL;
-  if (!from) return { sent: false, reason: "Falta CONTACTOS_FROM_EMAIL (o MKT_FROM_EMAIL)." };
+  const from = process.env.CONTACTOS_FROM_EMAIL || process.env.MKT_FROM_EMAIL || process.env.RESEND_FROM_EMAIL;
+  if (!from) return { sent: false, reason: "Falta CONTACTOS_FROM_EMAIL, MKT_FROM_EMAIL o RESEND_FROM_EMAIL." };
   if (!p.direccionFisica.trim()) return { sent: false, reason: "Falta la dirección física (obligatoria por ley en correos comerciales)." };
 
   const baja = urlBajaLead(p.leadId);
