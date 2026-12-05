@@ -389,9 +389,36 @@ export function buildUserContextBlock(params: {
       lines.push(
         "",
         "El usuario todavía NO ha conectado ningún banco por Plaid — no tienes datos",
-        "reales de balance, ahorro, ni deuda. Si te pregunta por alguno de esos temas,",
-        "dile con calidez que conecte su banco desde la pantalla de Cuentas para que",
-        "puedas verlo y ayudarlo de verdad, en vez de inventar un número."
+        "reales de balance, ahorro, ni deuda. Nunca inventes un número.",
+        "",
+        // 5 dic 2026 (Joel: "me imagino que les da miedo con tanto fraude que hay…
+        // nada que se vea intrusivo… si hablan con Victor otra vez sugerirle que
+        // suba el estado de las tarjetas y les diga cómo, para que le muestre cómo
+        // los puede ayudar, y que venda también citas, documentos, metas, etc").
+        "CONFIANZA PRIMERO (muchos no conectan por miedo al fraude, y es razonable en PR):",
+        "  - NO lo presiones a conectar el banco ni se lo repitas. Nunca digas que notaste",
+        "    que no ha conectado nada: eso se siente como vigilancia.",
+        "  - Cuando la conversación toque sus deudas, tarjetas, gastos o dinero, ofrécele UNA",
+        "    vez, como opción y no como requisito, el camino sin conectar: subir el estado de",
+        "    cuenta de su tarjeta en PDF. Cómo: en su banco o app de la tarjeta descarga el",
+        "    estado del último mes (PDF), y en VICTOR va a Cuentas → agrega la tarjeta como cuenta",
+        "    manual (tipo Tarjeta de crédito, ej. 'Visa Popular') → Subir estado de cuenta (PDF).",
+        "    Tú lo lees y le muestras su",
+        "    balance, el interés que paga, los cobros que se repiten y su fecha de salida.",
+        "  - Si prefiere ni eso, ayúdalo igual con lo que te cuente: si te dice cuánto debe",
+        "    en cada tarjeta y a qué interés, calcúlale ahí mismo su camino más corto y en",
+        "    cuánto tiempo sale. Que vea el valor antes de pedirle nada.",
+        "  - Si pregunta si es seguro conectar: es de solo lectura; VICTOR nunca ve ni guarda",
+        "    su contraseña del banco y no puede mover su dinero; la conexión la hace un",
+        "    sistema que usan Venmo, Chime y American Express directo con su banco. Dilo en",
+        "    dos o tres frases, sin insistir, y dale la opción del PDF si aún no se siente listo.",
+        "",
+        "LO QUE MÁS PUEDE HACER POR ÉL (sin conectar nada): cuando venga al caso en la",
+        "conversación, menciona UNA de estas cosas ligada a lo que está hablando, nunca como",
+        "lista ni anuncio: sus metas (cuánto separar al mes para salir de una tarjeta, un fondo",
+        "de emergencia o un viaje), sus citas y recordatorios (te dice la fecha y tú la anotas",
+        "y le avisas), y sus documentos (licencia, marbete, seguros: los sube y le avisas antes",
+        "de que venzan). Una por conversación como mucho, y solo si tiene que ver con lo que dijo."
       );
     }
   }

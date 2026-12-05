@@ -431,7 +431,7 @@ export default function CuentasPage() {
               <p style={{ color: "#92400E" }}>
                 La conexión la maneja Plaid directo con tu banco — el mismo sistema que usan Venmo,
                 Chime, American Express y Robinhood. VICTOR solo recibe tus transacciones, nunca tus
-                credenciales.
+                credenciales. Es de solo lectura: VICTOR no puede mover tu dinero.
               </p>
             </div>
             <button className="vc-btn-primary" disabled={conectando} onClick={() => iniciarConexion()}>
@@ -635,7 +635,7 @@ export default function CuentasPage() {
               <p style={{ color: "#92400E" }}>
                 La conexión la maneja Plaid directo con tu banco — el mismo sistema que usan Venmo,
                 Chime, American Express y Robinhood. VICTOR solo recibe tus transacciones, nunca tus
-                credenciales.
+                credenciales. Es de solo lectura: VICTOR no puede mover tu dinero.
               </p>
             </div>
             <button className="vc-btn-primary" disabled={conectando} onClick={() => iniciarConexion()}>
