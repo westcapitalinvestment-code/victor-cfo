@@ -79,7 +79,7 @@ export async function middleware(request: NextRequest) {
   if (user && request.nextUrl.pathname.startsWith("/dashboard")) {
     const { data: perfil } = await supabase
       .from("users")
-      .select("plan_status, stripe_customer_id")
+      .select("plan_status, stripe_customer_id, registro_trading")
       .eq("id", user.id)
       .maybeSingle();
 
@@ -90,7 +90,8 @@ export async function middleware(request: NextRequest) {
       // Stripe) entra directo a su prueba de 7 días, igual que el registro simple,
       // en vez de ver la pantalla de planes y precios.
       if (perfil.plan_status === "incomplete" && !perfil.stripe_customer_id) {
-        url.search = "?plan=core&ciclo=mensual&auto=1";
+        // 5 dic 2026: si se registró por Trading, su prueba es Core + Trading.
+        url.search = `?plan=core&ciclo=mensual&auto=1${perfil.registro_trading ? "&trading=1" : ""}`;
       }
       return NextResponse.redirect(url);
     }

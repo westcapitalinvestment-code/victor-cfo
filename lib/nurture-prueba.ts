@@ -19,8 +19,8 @@ const FROM = process.env.RESEND_FROM_EMAIL || "VICTOR CFO <onboarding@resend.dev
 const SITE_URL = "https://www.victorcfo.com";
 const DIA = 86_400_000;
 
-type Usuario = { id: string; email: string | null; full_name: string | null; plan: string | null; prueba_hasta: string | null };
-type Correo = { asunto: string; titulo: string; parrafos: string[]; cta: string; path: string };
+export type Usuario = { id: string; email: string | null; full_name: string | null; plan: string | null; prueba_hasta: string | null };
+export type Correo = { asunto: string; titulo: string; parrafos: string[]; cta: string; path: string };
 
 function esc(t: string): string {
   return t.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
@@ -40,7 +40,7 @@ function correoD5(dias: number): Correo {
   };
 }
 
-async function enviar(u: Usuario, c: Correo): Promise<{ sent: boolean; reason?: string }> {
+export async function enviar(u: Usuario, c: Correo): Promise<{ sent: boolean; reason?: string }> {
   if (!resend) return { sent: false, reason: "sin-resend" };
   if (!u.email) return { sent: false, reason: "sin-email" };
   const hola = u.full_name ? `Hola ${esc(u.full_name.split(" ")[0])},` : "Hola,";
