@@ -382,9 +382,10 @@ export const VICTOR_TOOLS: Anthropic.Tool[] = [
       "'bandeja pendiente' de verdad, sacada directo de su banco conectado por Plaid. NO le pidas al usuario " +
       "que te copie y pegue lo que ve en pantalla — usa esta herramienta. Úsala cuando te pida revisar, " +
       "categorizar, o clasificar sus gastos, o pregunte qué le falta categorizar. Por defecto (sin " +
-      "entidad_nombre) mira solo Personal — si el usuario pregunta por los gastos de una entidad de negocio " +
-      "específica (ej. 'revisa lo de VIP Medical'), manda su nombre en entidad_nombre; si pregunta por TODO " +
-      "junto (Personal + negocio), manda 'todas'. Cada transacción del listado trae su id real entre " +
+      "entidad_nombre) mira TODO: Personal + todas sus entidades de negocio, y cada transacción dice de cuál es — " +
+      "si el usuario pregunta solo por una entidad específica (ej. 'revisa lo de VIP Medical'), manda su nombre en " +
+      "entidad_nombre, o 'personal' para solo Personal. El resultado siempre trae cuántas quedan pendientes en " +
+      "Personal y en cada entidad: nunca digas que no hay nada pendiente si alguna de ellas tiene más de cero. Cada transacción del listado trae su id real entre " +
       "corchetes al inicio — guárdalo internamente (nunca lo repitas al usuario) y mándalo como " +
       "transaction_id en categorizar_transacciones_lote para las que sean genuinamente idénticas entre sí " +
       "(mismo comercio, monto y fecha — ej. dos transferencias del mismo día a la misma cuenta, que son " +
@@ -399,7 +400,7 @@ export const VICTOR_TOOLS: Anthropic.Tool[] = [
         limite: { type: "number", description: "Cuántas transacciones traer como máximo. Si no se especifica, usa 40." },
         entidad_nombre: {
           type: "string",
-          description: "Nombre (o parte) de la entidad de negocio a revisar, si el usuario pidió una entidad específica. Usa 'todas' para Personal + todas las entidades juntas. Si se omite, se revisa solo Personal.",
+          description: "Nombre (o parte) de la entidad de negocio a revisar, si el usuario pidió una entidad específica, o 'personal' para solo Personal. Si se omite (o 'todas'), se revisa Personal + todas las entidades juntas.",
         },
       },
       required: [],
@@ -2543,12 +2544,42 @@ export async function executeVictorTool(
         ? Math.min(Number(input.limite), 100)
         : 40;
 
+      // 9 dic 2026 (bug real, Joel): el saludo diario llama esta herramienta
+      // sin argumentos, y antes eso miraba SOLO Personal — VICTOR dijo "no hay
+      // gastos nuevos sin categorizar" con pendientes en Personal, VIP y WCV.
+      // Ahora, sin entidad_nombre, mira TODO (Personal + entidades), y el
+      // resultado siempre trae el desglose real por entidad.
       const alcance = await resolverAlcanceTransacciones(
         supabase,
         ownerId,
-        typeof input.entidad_nombre === "string" ? input.entidad_nombre : null
+        typeof input.entidad_nombre === "string" && input.entidad_nombre.trim() ? input.entidad_nombre : "todas"
       );
       if (!alcance.ok) return { ok: false, message: alcance.message };
+
+      // Desglose real de pendientes por Personal y por cada entidad activa,
+      // sin importar el alcance pedido — para que VICTOR nunca diga "no hay
+      // nada" mirando solo un pedazo.
+      const [{ data: filasDesglose }, { data: entidadesDesglose }] = await Promise.all([
+        supabase
+          .from("transactions")
+          .select("entity_id")
+          .eq("owner_id", ownerId)
+          .is("hacienda_category_id", null)
+          .eq("es_duplicada", false)
+          .limit(10000),
+        supabase.from("business_entities").select("id, name").eq("owner_id", ownerId).eq("active", true),
+      ]);
+      const nombreEntidad = new Map<string, string>((entidadesDesglose ?? []).map((e) => [e.id as string, e.name as string]));
+      const porEntidad = new Map<string, number>();
+      for (const f of filasDesglose ?? []) {
+        const k = (f.entity_id as string | null) ?? "";
+        porEntidad.set(k, (porEntidad.get(k) ?? 0) + 1);
+      }
+      const desglose = [
+        `Personal: ${porEntidad.get("") ?? 0}`,
+        ...(entidadesDesglose ?? []).map((e) => `${e.name}: ${porEntidad.get(e.id as string) ?? 0}`),
+      ].join(" · ");
+      const totalTodas = (filasDesglose ?? []).length;
 
       let countQuery = supabase
         .from("transactions")
@@ -2573,6 +2604,15 @@ export async function executeVictorTool(
       if (countError) return { ok: false, message: `No se pudo contar las transacciones pendientes: ${countError.message}` };
 
       if (!totalPendientes || totalPendientes === 0) {
+        if (totalTodas > 0) {
+          return {
+            ok: true,
+            message:
+              `En ${alcance.alcanceLabel} no queda nada sin categorizar, PERO en otras cuentas sí hay pendientes ` +
+              `(${desglose}). NO le digas al usuario que no hay nada pendiente: llama otra vez ` +
+              `revisar_gastos_sin_categorizar sin entidad_nombre para traerlas todas.`,
+          };
+        }
         return {
           ok: true,
           message: `No hay transacciones sin categorizar en ${alcance.alcanceLabel} en este momento — todo lo que ha llegado del banco ya tiene categoría.`,
@@ -2581,7 +2621,7 @@ export async function executeVictorTool(
 
       let dataQuery = supabase
         .from("transactions")
-        .select("id, description_raw, amount, fecha, pending, plaid_account_id, manual_account_id")
+        .select("id, description_raw, amount, fecha, pending, plaid_account_id, manual_account_id, entity_id")
         .eq("owner_id", ownerId)
         .is("hacienda_category_id", null)
         .eq("es_duplicada", false);
@@ -2617,7 +2657,7 @@ export async function executeVictorTool(
       const lista = (pendientes ?? [])
         .map(
           (t) =>
-            `- [${t.id}] "${t.description_raw}" · $${Math.abs(Number(t.amount))} · ${t.fecha} · cuenta: ${origenesPend.get(t.id) ?? "origen desconocido"}${t.pending ? " (PENDIENTE)" : ""}`
+            `- [${t.id}] "${t.description_raw}" · $${Math.abs(Number(t.amount))} · ${t.fecha} · ${t.entity_id ? nombreEntidad.get(t.entity_id as string) ?? "Negocio" : "Personal"} · cuenta: ${origenesPend.get(t.id) ?? "origen desconocido"}${t.pending ? " (PENDIENTE)" : ""}`
         )
         .join("\n");
 
@@ -2636,6 +2676,8 @@ export async function executeVictorTool(
         ok: true,
         message:
           `${pendientes?.length ?? 0} transacción(es) sin categorizar en ${alcance.alcanceLabel} (de ${totalPendientes} en total):\n${lista}\n\n` +
+          `Pendientes por cuenta ahora mismo: ${desglose}.\n` +
+          `Cuando le hables de esto al usuario, sepáralo por Personal y por cada negocio.\n` +
           `Categorías disponibles: ${listaCategorias}.\n` +
           `Categoriza ahora mismo, en UNA sola llamada a categorizar_transacciones_lote con todas juntas (NO ` +
           `una por una con categorizar_transaccion), las que reconozcas con alta confianza por el nombre del ` +

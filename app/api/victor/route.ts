@@ -1119,6 +1119,54 @@ export async function POST(req: NextRequest) {
     }
   }
 
+  // Red #2 del saludo diario (9 dic 2026, bug real de Joel): VICTOR dijo
+  // "No hay gastos nuevos sin categorizar" con pendientes en Personal, VIP y
+  // WCV. La red de arriba solo salta si no llamó ninguna herramienta; esta
+  // compara la frase con el conteo REAL (Personal + entidades) y, si no
+  // cuadra, cambia esa frase por el número verdadero con su desglose.
+  if (esSaludoDiario && SUENA_A_AUSENCIA_CONFIRMADA.test(assistantText)) {
+    try {
+      const [{ data: filasPend }, { data: entidadesPend }] = await Promise.all([
+        supabase
+          .from("transactions")
+          .select("entity_id")
+          .eq("owner_id", user.id)
+          .is("hacienda_category_id", null)
+          .eq("es_duplicada", false)
+          .limit(10000),
+        supabase.from("business_entities").select("id, name").eq("owner_id", user.id).eq("active", true),
+      ]);
+      const total = filasPend?.length ?? 0;
+      if (total > 0) {
+        const cuenta = new Map<string, number>();
+        for (const f of filasPend ?? []) {
+          const k = (f.entity_id as string | null) ?? "";
+          cuenta.set(k, (cuenta.get(k) ?? 0) + 1);
+        }
+        const partes = [
+          ...((cuenta.get("") ?? 0) > 0 ? [`${cuenta.get("")} en Personal`] : []),
+          ...(entidadesPend ?? []).filter((e) => (cuenta.get(e.id as string) ?? 0) > 0).map((e) => `${cuenta.get(e.id as string)} en ${e.name}`),
+        ];
+        const correccion = `Tienes ${total} transacción(es) sin categorizar (${partes.join(", ")}). ¿Las reviso contigo ahora?`;
+        console.error("Saludo diario dijo que no había pendientes y sí hay:", { total, assistantText });
+        // Cambia la oración que niega los pendientes de gastos por la corrección;
+        // si la negación era de otra cosa (citas, documentos), la añade al final.
+        const oraciones = assistantText.split(/(?<=[.!?\n])/);
+        let reemplazada = false;
+        const nuevas = oraciones.map((o) => {
+          if (!reemplazada && SUENA_A_AUSENCIA_CONFIRMADA.test(o) && /categoriz|gasto|transacc|pendiente/i.test(o)) {
+            reemplazada = true;
+            return (o.match(/^\s*/)?.[0] ?? "") + correccion + (o.endsWith("\n") ? "\n" : "");
+          }
+          return o;
+        });
+        assistantText = reemplazada ? nuevas.join("").trim() : `${assistantText.trim()}\n\n${correccion}`;
+      }
+    } catch (err) {
+      console.error("No se pudo verificar los pendientes del saludo diario:", err);
+    }
+  }
+
   // Registra el costo real de este turno para el tope de gasto mensual de
   // arriba — en su propio try/catch, igual que el resto de "extras" de esta
   // ruta (memoria, saludo diario): si falla, no debe tumbar la respuesta
