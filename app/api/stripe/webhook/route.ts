@@ -25,6 +25,7 @@ import { sendReferralCreditEmail, sendReferralCreditoPendienteEmail, sendWelcome
 import { enviarEventoCAPI } from "@/lib/meta-capi";
 import { registrarRetencionVendedor } from "@/lib/retencion-vendedor";
 import { esFinDePrueba, bajarAGratisPorFinDePrueba } from "@/lib/fin-prueba";
+import { restaurarVipSiAplica } from "@/lib/vip-md";
 
 // Rollover de créditos de IA (migración 0064, 3 sept 2026, pedido de Joel:
 // "me gustaria que se renueve que no lo pierda pq asi no se siente
@@ -581,6 +582,10 @@ export async function POST(req: NextRequest) {
           await bajarAGratisPorFinDePrueba(supabase, userId, subscription.id);
           break;
         }
+
+        // Cliente de VIP MD que canceló su plan propio (ej. Business): vuelve a
+        // su VICTOR Pro incluido en vez de quedar cancelado (migración 0243).
+        if (await restaurarVipSiAplica(supabase, userId)) break;
 
         // Guardarraíl de idempotencia (27 sept 2026) — Stripe puede
         // reintentar la entrega de este webhook (timeout, 5xx nuestro,

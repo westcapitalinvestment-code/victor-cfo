@@ -87,6 +87,10 @@
     {
       "path": "/api/cron/leads-meta",
       "schedule": "10 15 * * *"
+    },
+    {
+      "path": "/api/cron/vip-md-gracia",
+      "schedule": "25 13 * * *"
     }
   ]
 }

@@ -4,6 +4,7 @@ import { createAdminClient } from "@/lib/supabase/admin";
 import { getStripe, priceIdPara, priceIdCoreTrading, esPlanValido, esCicloValido } from "@/lib/stripe";
 import { COOKIE_TRADING } from "@/lib/trading-plan";
 import { sendWelcomeEmail } from "@/lib/email";
+import { aplicarVip, cuponVip, vipActivo, ORIGEN_VIP } from "@/lib/vip-md";
 
 // Crea una Stripe Checkout Session y devuelve la URL a la que hay que
 // mandar al usuario. Se usa en dos momentos distintos: (1) justo después
@@ -46,9 +47,22 @@ export async function POST(req: NextRequest) {
 
   const { data: perfil } = await supabase
     .from("users")
-    .select("stripe_customer_id, referred_by, referido_por_socio_id, stripe_subscription_id, plan_status, billed_by_firma_id, plan, prueba_iniciada_at, prueba_hasta")
+    .select("stripe_customer_id, referred_by, referido_por_socio_id, stripe_subscription_id, plan_status, billed_by_firma_id, plan, prueba_iniciada_at, prueba_hasta, plan_origen, vip_gracia_hasta")
     .eq("id", user.id)
     .maybeSingle();
+
+  // Clientes de VIP MD (migración 0243, 17 dic 2026): VICTOR Pro incluido, sin
+  // Stripe ni prueba. Si pide Business, paga solo la diferencia (cupón = Pro).
+  let cuponVipMd: string | null = null;
+  const esVipMd = !perfil?.billed_by_firma_id && (perfil?.plan_origen === ORIGEN_VIP ? !perfil?.vip_gracia_hasta : await vipActivo(supabaseAdmin, user.email));
+  if (esVipMd) {
+    if (planPedido !== "proplus") {
+      if (perfil?.plan_origen !== ORIGEN_VIP) await aplicarVip(supabaseAdmin, user.email!);
+      const origenVip = req.headers.get("origin") || "https://www.victorcfo.com";
+      return NextResponse.json({ url: `${origenVip}${returnTo}${returnTo.includes("?") ? "&" : "?"}pago=exitoso`, directo: true, vipMd: true });
+    }
+    cuponVipMd = await cuponVip(ciclo);
+  }
 
   // Cliente que ya tiene una suscripción activa (18 oct 2026): NO se crea otra
   // — eso cobraba doble. Para subir o bajar de plan se usa
@@ -139,6 +153,7 @@ export async function POST(req: NextRequest) {
   // prueba" se marca con prueba_iniciada_at. Quien ya la usó paga desde el día 1.
   const esPrimeraSuscripcion = !perfil?.stripe_customer_id && !perfil?.prueba_iniciada_at;
   let trialDias = esReferidoConTrial ? 30 : esPrimeraSuscripcion ? 7 : 0;
+  if (cuponVipMd) trialDias = 0; // VIP MD: ya tiene Pro, Business se cobra desde hoy (solo la diferencia)
 
   // Prueba en Pro para todos (24 nov 2026, Joel: "vamos a llevarlos a todos a
   // plan PRO"): quien entra a la prueba de 7 días sin tarjeta escogiendo Core
@@ -297,7 +312,8 @@ export async function POST(req: NextRequest) {
       ...(sinTarjeta ? { payment_method_collection: "if_required" as const } : {}),
       success_url: `${origin}${returnTo}${separadorReturn}pago=exitoso`,
       cancel_url: `${origin}${cancelTo}${separadorCancel}plan=${planPedido}&ciclo=${ciclo}`,
-      allow_promotion_codes: true,
+      // Stripe no deja combinar un cupón fijo con códigos promocionales.
+      ...(cuponVipMd ? { discounts: [{ coupon: cuponVipMd }] } : { allow_promotion_codes: true }),
     });
 
     // Marcar los créditos pendientes como canjeados AHORA que el checkout
