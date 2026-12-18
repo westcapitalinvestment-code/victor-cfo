@@ -4,6 +4,13 @@ import { decryptSecret } from "@/lib/crypto";
 import { fechaHoyPR } from "@/lib/hora-pr";
 import type { Transaction } from "plaid";
 import { conciliarDepositoConFactura } from "@/lib/conciliar-depositos";
+import { enviarAvisoReconexion } from "@/lib/email-banco";
+
+// Errores de Plaid que solo se arreglan con el usuario entrando otra vez a su banco (Update Mode).
+// Antes el Item seguía "active" y nadie se enteraba (18 dic 2026: el BPPR de Joel llevaba días sin
+// sincronizar con ITEM_LOGIN_REQUIRED). Ahora se marca "login_required": Cuentas enseña el aviso con
+// "Reconectar", el sync deja de intentarlo y le llega un email una sola vez.
+const ERRORES_RECONEXION = new Set(["ITEM_LOGIN_REQUIRED", "PENDING_EXPIRATION", "PENDING_DISCONNECT", "ITEM_LOCKED", "INVALID_CREDENTIALS", "INVALID_MFA", "INVALID_UPDATED_USERNAME", "USER_SETUP_REQUIRED", "ACCESS_NOT_GRANTED", "MFA_NOT_SUPPORTED", "NO_ACCOUNTS"]);
 
 export type ResultadoSincronizacion = {
   ok: boolean;
@@ -40,7 +47,7 @@ export async function sincronizarPlaidDeUsuario(
 ): Promise<ResultadoSincronizacion> {
   const { data: items, error: itemsError } = await supabase
     .from("plaid_items")
-    .select("id, access_token, cursor, historial_desde")
+    .select("id, access_token, cursor, historial_desde, institution_name")
     .eq("owner_id", ownerId)
     .eq("status", "active");
 
@@ -442,7 +449,19 @@ export async function sincronizarPlaidDeUsuario(
       }
     } catch (err) {
       console.error(`Error sincronizando Plaid (owner ${ownerId}, item ${item.id}):`, err);
-      errores.push(err instanceof Error ? err.message : "Error desconocido");
+      const codigo = (err as { response?: { data?: { error_code?: string } } })?.response?.data?.error_code;
+      if (codigo && ERRORES_RECONEXION.has(codigo)) {
+        await supabase.from("plaid_items").update({ status: "login_required" }).eq("id", item.id).eq("status", "active");
+        errores.push(`${item.institution_name || "Tu banco"} necesita que vuelvas a entrar (Cuentas → Reconectar).`);
+        try {
+          const { data: dueno } = await supabase.from("users").select("email, full_name").eq("id", ownerId).maybeSingle();
+          if (dueno?.email) await enviarAvisoReconexion({ email: dueno.email, nombre: (dueno.full_name || "").split(" ")[0] || null, banco: item.institution_name || "tu banco" });
+        } catch (mailErr) {
+          console.warn(`No se pudo mandar el aviso de reconexión (item ${item.id}):`, mailErr);
+        }
+      } else {
+        errores.push(err instanceof Error ? err.message : "Error desconocido");
+      }
     }
   }
 
