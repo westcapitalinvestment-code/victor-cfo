@@ -351,9 +351,9 @@ export default function CuentasPage() {
           {bancosVencidos.map((b) => (
             <div
               key={b.id}
-              className="flex items-center justify-between rounded-lg border border-red bg-red/[.06] px-4 py-3"
+              className="flex flex-col gap-3 rounded-lg border border-red bg-red/[.06] px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
             >
-              <div>
+              <div className="min-w-0 flex-1">
                 <p className="text-sm font-medium text-text">
                   {b.institution_name || "Un banco"} perdió la conexión
                 </p>
@@ -362,8 +362,11 @@ export default function CuentasPage() {
                   estamos trayendo transacciones nuevas de ahí.
                 </p>
               </div>
+              {/* vc-btn-primary trae width:100% (globals.css va después de las utilidades de Tailwind),
+                  por eso el ancho va en style: botón de su tamaño al lado del texto, no una barra gigante */}
               <button
-                className="vc-btn-primary shrink-0"
+                className="vc-btn-primary shrink-0 self-start sm:self-center"
+                style={{ width: "auto", padding: "9px 22px" }}
                 disabled={conectando}
                 onClick={() => iniciarConexion(b.id)}
               >
