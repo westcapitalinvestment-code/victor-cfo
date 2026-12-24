@@ -169,6 +169,19 @@ export default function CuentasPage() {
       setMostrandoUpsell(true);
       return;
     }
+    // Si hay un banco desconectado y presionan "Conectar banco", lo más probable es que quieran
+    // reconectar ese (24 dic 2026: así se duplicó el BPPR de Joel).
+    const vencidos = bancos.filter((b) => b.status !== "active");
+    if (!itemId && vencidos.length > 0) {
+      const b = vencidos[0];
+      const reconectar = window.confirm(
+        `${b.institution_name || "Un banco"} está desconectado.\n\nAceptar = reconectarlo (recomendado, no duplica tus cuentas).\nCancelar = conectar un banco distinto.`
+      );
+      if (reconectar) {
+        pedirLinkToken(b.id);
+        return;
+      }
+    }
     pedirLinkToken(itemId);
   }
 
@@ -358,9 +371,30 @@ export default function CuentasPage() {
                   {b.institution_name || "Un banco"} perdió la conexión
                 </p>
                 <p className="text-xs text-muted">
-                  Puede ser que cambiaste la contraseña o venció el código de verificación. Mientras tanto no
-                  estamos trayendo transacciones nuevas de ahí.
+                  Mientras tanto no estamos trayendo balances ni transacciones nuevas de ahí. Cuando reconectes,
+                  VICTOR trae lo que faltó.
                 </p>
+                <details className="mt-2 text-xs text-muted">
+                  <summary className="cursor-pointer font-medium text-text">¿Por qué pasó y cómo lo arreglo?</summary>
+                  <p className="mt-2">
+                    <strong className="text-text">Por qué:</strong> VICTOR entra a tu banco todos los días (a través de
+                    Plaid) para traer tus movimientos. Muchos bancos, como Banco Popular, a veces piden otra vez el
+                    código de verificación que te mandan por texto o email. Como nadie lo escribe en ese momento, el
+                    banco pausa la conexión. También pasa si cambiaste la contraseña. No es un problema de seguridad
+                    ni de tu cuenta.
+                  </p>
+                  <p className="mt-2 font-medium text-text">Cómo reconectar (1 minuto):</p>
+                  <ol className="mt-1 list-decimal space-y-0.5 pl-5">
+                    <li>Presiona <strong>Reconectar</strong> aquí al lado.</li>
+                    <li>Entra con tu usuario y contraseña del banco.</li>
+                    <li>Escribe el código que te manda el banco.</li>
+                    <li>Listo: en unos minutos ves tus balances y transacciones al día.</li>
+                  </ol>
+                  <p className="mt-2">
+                    Usa <strong>Reconectar</strong>, no &quot;Conectar banco&quot;: conectarlo de nuevo duplicaría tus
+                    cuentas.
+                  </p>
+                </details>
               </div>
               {/* vc-btn-primary trae width:100% (globals.css va después de las utilidades de Tailwind),
                   por eso el ancho va en style: botón de su tamaño al lado del texto, no una barra gigante */}

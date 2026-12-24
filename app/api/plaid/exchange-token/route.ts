@@ -72,6 +72,42 @@ export async function POST(req: NextRequest) {
     const accessToken = exchange.data.access_token;
     const plaidItemId = exchange.data.item_id;
 
+    // 24 dic 2026 — el BPPR de Joel se conectó otra vez como banco NUEVO en vez de "Reconectar": se
+    // duplicaron sus 6 cuentas y ~400 transacciones. Si este login trae cuentas que ya tienes en ese
+    // mismo banco (mismos 4 dígitos y tipo), no se guarda: se revoca en Plaid y se le pide Reconectar.
+    // Un segundo usuario del mismo banco con OTRAS cuentas (ej. el login del negocio) sí pasa.
+    const cuentasNuevas = await plaidClient.accountsGet({ access_token: accessToken });
+    let existentesQ = supabase
+      .from("plaid_items")
+      .select("id, status, institution_name, plaid_accounts(mask, subtype)")
+      .eq("owner_id", user.id);
+    existentesQ = institutionId ? existentesQ.eq("institution_id", institutionId) : existentesQ.eq("institution_name", institutionName ?? "");
+    const { data: existentes } = await existentesQ;
+    const yaConectado = (existentes ?? []).find((it) =>
+      ((it.plaid_accounts as { mask: string | null; subtype: string | null }[] | null) ?? []).some((a) =>
+        cuentasNuevas.data.accounts.some((n) => n.mask && n.mask === a.mask && (n.subtype ?? null) === (a.subtype ?? null))
+      )
+    );
+    if (yaConectado) {
+      try {
+        await plaidClient.itemRemove({ access_token: accessToken });
+      } catch (rmErr) {
+        console.error("No se pudo revocar en Plaid la conexión repetida:", rmErr);
+      }
+      const banco = yaConectado.institution_name || institutionName || "Ese banco";
+      return NextResponse.json(
+        {
+          error:
+            yaConectado.status === "active"
+              ? `${banco} ya está conectado en VICTOR con esas cuentas. No hace falta conectarlo otra vez.`
+              : `${banco} ya está conectado en VICTOR. Para no duplicar tus cuentas, usa el botón "Reconectar" del aviso rojo arriba.`,
+          duplicado: true,
+          itemExistente: yaConectado.id,
+        },
+        { status: 409 }
+      );
+    }
+
     const { data: itemRow, error: itemError } = await supabase
       .from("plaid_items")
       .insert({
@@ -92,7 +128,7 @@ export async function POST(req: NextRequest) {
 
     // Traemos las cuentas (checking, savings, etc.) de este Item de una vez,
     // así el usuario ve algo real apenas termina de conectar el banco.
-    const accountsResponse = await plaidClient.accountsGet({ access_token: accessToken });
+    const accountsResponse = cuentasNuevas;
 
     const accountRows = accountsResponse.data.accounts.map((acc) => ({
       plaid_item_id: itemRow.id,
