@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { saldoDe } from "@/lib/factura-saldo";
 
 // Info mínima y NO sensible que necesita la página pública /cobro/[id] para
 // mostrar el QR unificado (28 sept 2026, pedido de Joel: "un POS con QR...
@@ -15,7 +16,7 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
   const { data: factura, error } = await supabase
     .from("invoices")
     .select(
-      "id, numero, total, estado, business_entities(name, stripe_connect_account_id, stripe_connect_charges_enabled, ath_movil_public_token, authnet_activo)"
+      "id, numero, total, abonos, monto_pagado, estado, business_entities(name, stripe_connect_account_id, stripe_connect_charges_enabled, ath_movil_public_token, authnet_activo)"
     )
     .eq("id", params.id)
     .maybeSingle();
@@ -32,7 +33,8 @@ export async function GET(_req: NextRequest, { params }: { params: { id: string 
     authnet_activo: boolean | null;
   } | null;
 
-  const total = Number((factura as any).total ?? 0);
+  // Pagos parciales (24 dic 2026): lo que se cobra en /cobro es el balance pendiente.
+  const total = saldoDe(factura as any);
   // El Payment Button de ATH Móvil solo acepta montos entre $1.00 y
   // $1,500.00 (límite documentado de Evertec) — fuera de ese rango no se
   // ofrece la opción, para no llevar al cliente a un botón que va a fallar.

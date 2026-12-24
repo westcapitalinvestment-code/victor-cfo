@@ -1,5 +1,6 @@
 import { getStripe } from "@/lib/stripe";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { saldoDe } from "@/lib/factura-saldo";
 
 // Resuelve el link de cobro real de una factura (Stripe Connect Standard,
 // migración 0065) — REUSA la Checkout Session guardada en
@@ -40,7 +41,7 @@ export async function resolverLinkCobro(facturaId: string): Promise<ResultadoLin
   const { data: factura, error: errorFactura } = await supabase
     .from("invoices")
     .select(
-      "id, numero, total, estado, stripe_checkout_session_id, business_entities(name, stripe_connect_account_id, stripe_connect_charges_enabled)"
+      "id, numero, total, abonos, monto_pagado, estado, stripe_checkout_session_id, business_entities(name, stripe_connect_account_id, stripe_connect_charges_enabled)"
     )
     .eq("id", facturaId)
     .maybeSingle();
@@ -63,7 +64,8 @@ export async function resolverLinkCobro(facturaId: string): Promise<ResultadoLin
     return { ok: false, error: "Este negocio todavía no activó el cobro con tarjeta.", status: 400 };
   }
 
-  const total = Number((factura as any).total ?? 0);
+  // Pagos parciales (24 dic 2026): se cobra solo lo que falta.
+  const total = saldoDe(factura as any);
   if (!(total > 0)) {
     return { ok: false, error: "La factura no tiene un total válido para cobrar.", status: 400 };
   }
@@ -87,7 +89,10 @@ export async function resolverLinkCobro(facturaId: string): Promise<ResultadoLin
       }
 
       const sigueViva = !sesion.expires_at || sesion.expires_at * 1000 > Date.now();
-      if (sesion.status === "open" && sigueViva && sesion.url) {
+      // Si después se registró un pago parcial, la sesión vieja cobraría de más: solo se reusa si el
+      // monto sigue siendo el mismo.
+      const mismoMonto = sesion.amount_total == null || sesion.amount_total === Math.round(total * 100);
+      if (sesion.status === "open" && sigueViva && sesion.url && mismoMonto) {
         return { ok: true, url: sesion.url };
       }
     } catch {

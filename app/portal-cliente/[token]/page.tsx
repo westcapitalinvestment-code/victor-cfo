@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { formatMoney, formatFecha } from "@/lib/format";
 import { fechaHoyPR } from "@/lib/hora-pr";
+import { pagadoDe, saldoDe, esParcial, cobrosDe, type Abono } from "@/lib/factura-saldo";
 
 // Portal en línea del cliente (15 oct 2026, auditoría vs FreshBooks — #302).
 // Página PÚBLICA, sin login: el "password" es el portal_token del cliente
@@ -19,6 +20,8 @@ type Fila = {
   id: string;
   numero: string;
   total: number;
+  abonos?: Abono[] | null;
+  monto_pagado?: number | null;
   estado: string;
   fecha_emision: string | null;
   fecha_vencimiento: string | null;
@@ -53,7 +56,7 @@ export default async function PortalClientePage({
   const { data: filas } = await supabase
     .from("invoices")
     .select(
-      "id, numero, total, estado, fecha_emision, fecha_vencimiento, fecha_pago, business_entities(name, stripe_connect_charges_enabled)"
+      "id, numero, total, abonos, monto_pagado, estado, fecha_emision, fecha_vencimiento, fecha_pago, business_entities(name, stripe_connect_charges_enabled)"
     )
     .eq("client_id", cliente.id)
     .not("estado", "in", "(borrador,anulada)")
@@ -64,15 +67,17 @@ export default async function PortalClientePage({
   const hoy = fechaHoyPR();
   const vencida = (f: Fila) => f.estado !== "pagada" && !!f.fecha_vencimiento && f.fecha_vencimiento < hoy;
 
-  const pendientes = facturas.filter((f) => f.estado !== "pagada" && Number(f.total) > 0);
-  const saldo = pendientes.reduce((s, f) => s + Number(f.total), 0);
-  const saldoVencido = pendientes.filter(vencida).reduce((s, f) => s + Number(f.total), 0);
+  // Pagos parciales (24 dic 2026): el saldo es lo que falta, y lo pagado incluye abonos.
+  const pendientes = facturas.filter((f) => f.estado !== "pagada" && saldoDe(f) > 0);
+  const saldo = pendientes.reduce((s, f) => s + saldoDe(f), 0);
+  const saldoVencido = pendientes.filter(vencida).reduce((s, f) => s + saldoDe(f), 0);
   const pagadas = facturas.filter((f) => f.estado === "pagada");
-  const totalPagado = pagadas.reduce((s, f) => s + Number(f.total), 0);
+  const totalPagado = facturas.reduce((s, f) => s + pagadoDe(f), 0);
   const anioActual = hoy.slice(0, 4);
-  const pagadoEsteAnio = pagadas
-    .filter((f) => (f.fecha_pago ?? f.fecha_emision ?? "").startsWith(anioActual))
-    .reduce((s, f) => s + Number(f.total), 0);
+  const pagadoEsteAnio = facturas
+    .flatMap((f) => cobrosDe(f))
+    .filter((c) => c.fecha.startsWith(anioActual))
+    .reduce((s, c) => s + c.monto, 0);
 
   const ver = searchParams.ver === "pagadas" || searchParams.ver === "pendientes" ? searchParams.ver : "todas";
   const mostrar = facturas.filter((f) => (ver === "pagadas" ? f.estado === "pagada" : ver === "pendientes" ? f.estado !== "pagada" : true));
@@ -151,6 +156,11 @@ export default async function PortalClientePage({
                 </div>
                 <div style={{ textAlign: "right" }}>
                   <div style={{ fontWeight: 600 }}>{formatMoney(Number(f.total))}</div>
+                  {esParcial(f) && (
+                    <div style={{ fontSize: 12, color: "#b7791f" }}>
+                      Pagado {formatMoney(pagadoDe(f))} · Debe {formatMoney(saldoDe(f))}
+                    </div>
+                  )}
                   <span
                     style={{
                       display: "inline-block",
@@ -162,7 +172,7 @@ export default async function PortalClientePage({
                       color: pagada ? "#fff" : esVencida ? "#c0392b" : "#1D9E75",
                     }}
                   >
-                    {pagada ? "Pagada" : esVencida ? "Vencida" : "Pendiente"}
+                    {pagada ? "Pagada" : esVencida ? "Vencida" : esParcial(f) ? "Pago parcial" : "Pendiente"}
                   </span>
                 </div>
               </div>

@@ -1,5 +1,6 @@
 import crypto from "crypto";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { saldoDe } from "@/lib/factura-saldo";
 import { decryptSecret } from "@/lib/crypto";
 
 // Cobro con tarjeta por B2B Merchant (Authorize.Net) — 18 nov 2026, pedido de
@@ -158,7 +159,7 @@ export async function paginaPagoAuthnet(facturaId: string): Promise<
   const admin = createAdminClient();
   const { data: factura } = await admin
     .from("invoices")
-    .select("id, numero, total, estado, entity_id, authnet_ref, business_entities(name, authnet_activo)")
+    .select("id, numero, total, abonos, monto_pagado, estado, entity_id, authnet_ref, business_entities(name, authnet_activo)")
     .eq("id", facturaId)
     .maybeSingle();
   if (!factura) return { ok: false, error: "Factura no encontrada.", status: 404 };
@@ -167,7 +168,8 @@ export async function paginaPagoAuthnet(facturaId: string): Promise<
   if (!entidad?.authnet_activo) return { ok: "no-configurado" };
   if (factura.estado === "pagada") return { ok: false, error: "Esta factura ya está pagada.", status: 400 };
 
-  const total = Number((factura as any).total ?? 0);
+  // Pagos parciales (24 dic 2026): se cobra solo lo que falta.
+  const total = saldoDe(factura as any);
   if (!(total > 0)) return { ok: false, error: "La factura no tiene un total válido para cobrar.", status: 400 };
 
   const c = await credencialesDeEntidad((factura as any).entity_id);

@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { saldoDe } from "@/lib/factura-saldo";
 import { credencialesDeEntidad, detalleTransaccion, firmaValida } from "@/lib/authorize-net";
 
 // Aviso de Authorize.Net cuando un cliente paga una factura por B2B Merchant
@@ -39,14 +40,15 @@ export async function POST(req: NextRequest, { params }: { params: { entityId: s
   const admin = createAdminClient();
   const { data: factura } = await admin
     .from("invoices")
-    .select("id, total, estado")
+    .select("id, total, abonos, monto_pagado, estado")
     .eq("entity_id", params.entityId)
     .eq("authnet_ref", ref)
     .maybeSingle();
   if (!factura || factura.estado === "pagada") return NextResponse.json({ ok: true });
 
   const cobrado = Number(tx.authAmount ?? tx.settleAmount ?? 0);
-  if (Math.abs(cobrado - Number(factura.total ?? 0)) > 0.009) {
+  // Pagos parciales: el link cobra el balance pendiente; se acepta ese monto o el total.
+  if (Math.abs(cobrado - Number(factura.total ?? 0)) > 0.009 && Math.abs(cobrado - saldoDe(factura as any)) > 0.009) {
     console.error(`B2B: monto ${cobrado} no coincide con la factura ${factura.id} (${factura.total}).`);
     return NextResponse.json({ ok: true });
   }

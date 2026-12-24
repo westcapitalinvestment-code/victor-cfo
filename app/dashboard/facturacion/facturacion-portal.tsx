@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney, formatFecha } from "@/lib/format";
 import { fechaHoyPR } from "@/lib/hora-pr";
+import { abonosDe, pagadoDe, saldoDe, esParcial, nuevoIdAbono, cambiosPorAbonos, type Abono } from "@/lib/factura-saldo";
 import ConfirmarPagoModal, { type LineaConfirmacion } from "../confirmar-pago-modal";
 
 type Cliente = {
@@ -25,6 +26,9 @@ type Factura = {
   retencion_pct: number;
   retencion_monto: number;
   total: number;
+  // Pagos parciales (migración 0244).
+  abonos?: Abono[] | null;
+  monto_pagado?: number | null;
   estado: string;
   fecha_emision: string;
   fecha_vencimiento: string | null;
@@ -200,7 +204,14 @@ function estadoMostrado(f: Factura): string {
   return estaVencida(f) ? "vencida" : f.estado;
 }
 
-function Badge({ estado }: { estado: string }) {
+function Badge({ estado, parcial = false }: { estado: string; parcial?: boolean }) {
+  if (parcial) {
+    return (
+      <span className={`rounded px-2 py-1 text-xs font-medium ${estado === "vencida" ? "bg-red/10 text-red" : "bg-amb/10 text-amb"}`}>
+        {estado === "vencida" ? "Vencida · parcial" : "Pago parcial"}
+      </span>
+    );
+  }
   const estilos: Record<string, string> = {
     borrador: "bg-border text-muted",
     enviada: "bg-teal/10 text-teal",
@@ -448,11 +459,13 @@ function FacturasTab({
   const noBorrador = facturas.filter((f) => f.estado !== "borrador" && f.estado !== "anulada");
   const facturado = noBorrador.reduce((s, f) => s + Number(f.total), 0);
   const cobradas = facturas.filter((f) => f.estado === "pagada");
-  const cobrado = cobradas.reduce((s, f) => s + Number(f.total), 0);
+  // Pagos parciales (24 dic 2026): lo cobrado incluye los abonos de facturas que todavía tienen
+  // balance, y lo pendiente/vencido es solo lo que falta, no el total.
+  const cobrado = noBorrador.reduce((s, f) => s + pagadoDe(f), 0);
   const pendientes = facturas.filter((f) => f.estado === "enviada" && !estaVencida(f));
-  const pendiente = pendientes.reduce((s, f) => s + Number(f.total), 0);
+  const pendiente = pendientes.reduce((s, f) => s + saldoDe(f), 0);
   const vencidas = facturas.filter((f) => estaVencida(f));
-  const vencida = vencidas.reduce((s, f) => s + Number(f.total), 0);
+  const vencida = vencidas.reduce((s, f) => s + saldoDe(f), 0);
   const pctCobrado = facturado > 0 ? Math.round((cobrado / facturado) * 100) : 0;
   const creditosHacienda = cobradas.reduce((s, f) => s + Number(f.retencion_monto || 0), 0);
   const gastoProcesamiento = cobradas.reduce((s, f) => s + feeProcesamiento(f, entidadesConAth), 0);
@@ -638,6 +651,7 @@ function FilaFactura({
   // 1") — por defecto hoy, pero editable porque el pago pudo haber llegado
   // otro día.
   const [fechaPago, setFechaPago] = useState(hoyISO());
+  const [montoPago, setMontoPago] = useState(String(saldoDe(factura) || Number(factura.total)));
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -646,10 +660,21 @@ function FilaFactura({
   async function marcarPagada() {
     setLoading(true);
     setError(null);
-    const { error: updateError } = await supabase
-      .from("invoices")
-      .update({ estado: "pagada", metodo_pago: metodoPago, fecha_pago: fechaPago })
-      .eq("id", factura.id);
+    const monto = Math.round((Number(montoPago) || 0) * 100) / 100;
+    const saldo = saldoDe(factura);
+    if (monto <= 0 || monto > saldo + 0.004) {
+      setLoading(false);
+      setMostrarConfirmacion(false);
+      setError(monto <= 0 ? "Pon cuánto te pagaron." : `El pago es mayor que lo que falta (${formatMoney(saldo)}).`);
+      return;
+    }
+    // Pago completo sin abonos previos = igual que siempre. Si es parcial o ya había abonos, se
+    // guarda en el historial de pagos y la factura queda con su balance.
+    const cambios =
+      abonosDe(factura).length === 0 && monto >= Number(factura.total) - 0.004
+        ? { estado: "pagada", metodo_pago: metodoPago, fecha_pago: fechaPago }
+        : cambiosPorAbonos(factura, [...abonosDe(factura), { id: nuevoIdAbono(), monto, fecha: fechaPago, metodo: metodoPago }]).cambios;
+    const { error: updateError } = await supabase.from("invoices").update(cambios).eq("id", factura.id);
     setLoading(false);
     setMostrarConfirmacion(false);
     if (updateError) {
@@ -695,7 +720,8 @@ function FilaFactura({
         </Link>
         <div className="flex flex-shrink-0 flex-col items-end gap-1">
           <span className="text-sm font-medium">{formatMoney(Number(factura.total))}</span>
-          <Badge estado={estadoMostrado(factura)} />
+          {esParcial(factura) && <span className="text-[11px] text-amb">Debe {formatMoney(saldoDe(factura))}</span>}
+          <Badge estado={estadoMostrado(factura)} parcial={esParcial(factura)} />
         </div>
       </div>
 
@@ -703,7 +729,10 @@ function FilaFactura({
         <div className="mt-1.5 pl-[42px]">
           <button
             className="rounded-lg border border-teal px-2.5 py-1.5 text-xs font-medium text-teal hover:opacity-80"
-            onClick={() => setPagando(true)}
+            onClick={() => {
+              setMontoPago(String(saldoDe(factura)));
+              setPagando(true);
+            }}
           >
             Registrar pago
           </button>
@@ -747,6 +776,22 @@ function FilaFactura({
               </p>
             </div>
           )}
+          <div className="flex items-center gap-2 text-xs">
+            <span className="flex-shrink-0 text-muted">¿Cuánto te pagó? $</span>
+            <input
+              type="number"
+              min="0"
+              step="0.01"
+              className="vc-input flex-1"
+              value={montoPago}
+              onChange={(e) => setMontoPago(e.target.value)}
+            />
+          </div>
+          {Number(montoPago) > 0 && Number(montoPago) < saldoDe(factura) - 0.004 && (
+            <p className="text-xs text-amb">
+              Pago parcial: queda {formatMoney(saldoDe(factura) - Number(montoPago))} pendiente.
+            </p>
+          )}
           <div className="flex items-center gap-2">
             <select className="vc-input flex-1" value={metodoPago} onChange={(e) => setMetodoPago(e.target.value)}>
               {METODOS_PAGO.map((m) => (
@@ -786,7 +831,9 @@ function FilaFactura({
       <ConfirmarPagoModal
         abierto={mostrarConfirmacion}
         titulo="¿Confirmas este cobro?"
-        descripcion={`Vas a registrar un cobro de ${nombre} por ${formatMoney(Number(factura.total))}`}
+        descripcion={`Vas a registrar un cobro de ${nombre} por ${formatMoney(Number(montoPago) || 0)}${
+          Number(montoPago) < saldoDe(factura) - 0.004 ? ` (pago parcial, queda ${formatMoney(saldoDe(factura) - Number(montoPago))})` : ""
+        }`}
         entidadNombre={entidadNombre}
         lineas={lineasConfirmacion}
         confirmando={loading}
@@ -2353,8 +2400,9 @@ function ReportesTab({
   // como métrica de ingreso bruto necesitaba usar subtotal.
   const totalFacturado = facturasFiltradas.reduce((s, f) => s + Number(f.subtotal), 0);
   const facturasPagadas = useMemo(() => facturasFiltradas.filter((f) => f.estado === "pagada"), [facturasFiltradas]);
-  const totalCobrado = facturasPagadas.reduce((s, f) => s + Number(f.total), 0);
-  const totalPendiente = facturasFiltradas.filter((f) => f.estado !== "pagada").reduce((s, f) => s + Number(f.total), 0);
+  // Pagos parciales: lo cobrado incluye abonos; lo pendiente es solo el balance.
+  const totalCobrado = facturasFiltradas.reduce((s, f) => s + pagadoDe(f), 0);
+  const totalPendiente = facturasFiltradas.reduce((s, f) => s + saldoDe(f), 0);
   const tasaCobro = totalFacturado > 0 ? Math.round((totalCobrado / totalFacturado) * 100) : 0;
 
   const porCliente = useMemo(() => {
@@ -2364,7 +2412,7 @@ function ReportesTab({
       const nombre = f.clients?.name ?? "Sin cliente";
       const actual = mapa.get(key) ?? { id: key, nombre, facturado: 0, cobrado: 0, count: 0 };
       actual.facturado += Number(f.subtotal);
-      if (f.estado === "pagada") actual.cobrado += Number(f.total);
+      actual.cobrado += pagadoDe(f);
       actual.count += 1;
       mapa.set(key, actual);
     }

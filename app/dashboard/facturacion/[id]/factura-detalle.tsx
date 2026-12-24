@@ -7,6 +7,7 @@ import QRCode from "react-qr-code";
 import { createClient } from "@/lib/supabase/client";
 import { formatMoney, formatFecha } from "@/lib/format";
 import { fechaHoyPR } from "@/lib/hora-pr";
+import { abonosDe, pagadoDe, saldoDe, esParcial, nuevoIdAbono, cambiosPorAbonos, type Abono } from "@/lib/factura-saldo";
 
 // 28 sept 2026, pedido de Joel: "que ningún cliente se vaya sin pagar
 // porque la plataforma no soporte algo" — el QR apunta a /cobro/[id]
@@ -51,6 +52,10 @@ type Factura = {
   // de subtotal/total a propósito: no es venta tributable ni ingreso del
   // negocio. Ver comentario largo en la migración.
   propina_monto: number | null;
+  // Pagos parciales (migración 0244, 24 dic 2026). abonos = cada pago recibido; null en facturas que
+  // se marcaron pagadas de una vez. monto_pagado lo calcula un trigger.
+  abonos?: Abono[] | null;
+  monto_pagado?: number | null;
   estado: string;
   fecha_emision: string;
   fecha_vencimiento: string | null;
@@ -185,6 +190,10 @@ export default function FacturaDetalle({
   // cuánto le dejaron; nunca se suma a lo que la factura "debía" cobrar.
   const [propina, setPropina] = useState("0");
   const [confirmandoPago, setConfirmandoPago] = useState(false);
+  // Pago parcial (24 dic 2026, pedido de Joel: "la factura era de $620 pero me pagó solo los $400 de
+  // la mensualidad"). El monto viene lleno con lo que falta, pero se puede cambiar.
+  const [montoPago, setMontoPago] = useState(String(saldoDe(factura) || Number(factura.total)));
+  const [abonoEditando, setAbonoEditando] = useState<Abono | null>(null);
   // Editar método/fecha de pago DESPUÉS de marcada pagada (3 sept 2026,
   // pedido de Joel: "pudiera entrar algo equivocado en el pago y si tiene
   // que editarse ahora mismo no se puede") — antes, una vez pagada, el
@@ -342,6 +351,10 @@ export default function FacturaDetalle({
   const entidadNombre = factura.business_entities?.name ?? "";
   const vencida = hoyVencida(factura);
   const estadoTexto = vencida ? "vencida" : factura.estado;
+  const parcial = esParcial(factura);
+  const pagado = pagadoDe(factura);
+  const saldo = saldoDe(factura);
+  const abonos = abonosDe(factura);
 
   // "Seguimientos de clientes" (24 sept 2026, pedido de Joel: negocios de
   // mantenimiento pierden clientes por falta de organización — "el del A/C
@@ -454,16 +467,81 @@ export default function FacturaDetalle({
     setMetodoPago(factura.metodo_pago ?? METODOS_PAGO[0]);
     setFechaPago(factura.fecha_pago ?? hoyISO());
     setPropina(String(factura.propina_monto ?? 0));
+    setMontoPago(String(Number(factura.total)));
     setEditandoPago(true);
   }
 
   async function guardarEdicionPago() {
+    const monto = Math.round((Number(montoPago) || 0) * 100) / 100;
+    const total = Number(factura.total);
+    // Si al corregir ponen menos del total, la factura vuelve a tener balance: ese pago pasa a ser un
+    // abono y la factura deja de estar pagada.
+    if (abonosDe(factura).length === 0 && monto > 0 && monto < total - 0.004) {
+      await guardarAbonos([{ id: nuevoIdAbono(), monto, fecha: fechaPago, metodo: metodoPago }]);
+      setEditandoPago(false);
+      return;
+    }
     await actualizarEstado("pagada", {
       metodo_pago: metodoPago,
       fecha_pago: fechaPago,
       propina_monto: Number(propina) || 0,
     });
     setEditandoPago(false);
+  }
+
+  async function guardarAbonos(lista: Abono[]) {
+    setLoading(true);
+    setError(null);
+    const { cambios, completa, ultimo } = cambiosPorAbonos(factura, lista);
+    if (completa) cambios.propina_monto = Number(propina) || 0;
+    const { error: updateError } = await supabase.from("invoices").update(cambios).eq("id", factura.id);
+    if (updateError) {
+      setLoading(false);
+      setError(updateError.message);
+      return;
+    }
+    if (completa && ultimo && factura.estado !== "pagada") {
+      await crearSeguimientosSiAplica(ultimo.fecha);
+    }
+    setLoading(false);
+    setConfirmandoPago(false);
+    setAbonoEditando(null);
+    router.refresh();
+  }
+
+  async function registrarPago() {
+    const monto = Math.round((Number(montoPago) || 0) * 100) / 100;
+    if (monto <= 0) {
+      setError("Pon cuánto te pagaron.");
+      return;
+    }
+    const saldo = saldoDe(factura);
+    if (monto > saldo + 0.004) {
+      setError(`El pago (${formatMoney(monto)}) es mayor que lo que falta por cobrar (${formatMoney(saldo)}).`);
+      return;
+    }
+    // Pago completo de una factura sin abonos previos: igual que siempre (sin historial de abonos).
+    if (abonosDe(factura).length === 0 && monto >= Number(factura.total) - 0.004) {
+      await actualizarEstado("pagada", { metodo_pago: metodoPago, fecha_pago: fechaPago, propina_monto: Number(propina) || 0 });
+      return;
+    }
+    await guardarAbonos([...abonosDe(factura), { id: nuevoIdAbono(), monto, fecha: fechaPago, metodo: metodoPago }]);
+  }
+
+  async function guardarAbonoEditado() {
+    if (!abonoEditando) return;
+    const lista = abonosDe(factura).map((a) => (a.id === abonoEditando.id ? abonoEditando : a));
+    const suma = lista.reduce((s, a) => s + Number(a.monto), 0);
+    if (suma > Number(factura.total) + 0.004) {
+      setError(`Con ese cambio los pagos (${formatMoney(suma)}) pasan del total de la factura (${formatMoney(Number(factura.total))}).`);
+      return;
+    }
+    await guardarAbonos(lista);
+  }
+
+  async function borrarAbono(id: string) {
+    if (!window.confirm("¿Borrar este pago? La factura vuelve a quedar con ese balance pendiente.")) return;
+    await guardarAbonos(abonosDe(factura).filter((a) => a.id !== id));
   }
 
   async function subirEvidencia(e: React.ChangeEvent<HTMLInputElement>) {
@@ -664,10 +742,16 @@ export default function FacturaDetalle({
                 ? "bg-red/10 text-red"
                 : estadoTexto === "borrador"
                 ? "bg-border text-muted"
+                : parcial
+                ? "bg-amb/10 text-amb"
                 : "bg-teal/10 text-teal"
             }`}
           >
-            {estadoTexto === "pagada"
+            {estadoTexto === "vencida" && parcial
+              ? "Vencida · pago parcial"
+              : parcial
+              ? "Pago parcial"
+              : estadoTexto === "pagada"
               ? "Pagada"
               : estadoTexto === "anulada"
               ? "Anulada"
@@ -792,20 +876,110 @@ export default function FacturaDetalle({
               </div>
             </>
           ) : (
-            Number(factura.deposito_monto) > 0 && (
+            (Number(factura.deposito_monto) > 0 || pagado > 0) && (
               <>
-                <div className="flex justify-between py-0.5">
-                  <span className="text-muted">Depósito recibido</span>
-                  <span>-{formatMoney(Number(factura.deposito_monto))}</span>
-                </div>
+                {Number(factura.deposito_monto) > 0 && (
+                  <div className="flex justify-between py-0.5">
+                    <span className="text-muted">Depósito recibido</span>
+                    <span>-{formatMoney(Number(factura.deposito_monto))}</span>
+                  </div>
+                )}
+                {pagado > 0 && (
+                  <div className="flex justify-between py-0.5">
+                    <span className="text-muted">Pagado</span>
+                    <span className="text-teal">-{formatMoney(pagado)}</span>
+                  </div>
+                )}
                 <div className="mt-1 flex justify-between border-t border-border pt-1.5 font-medium">
-                  <span>Balance a pagar</span>
-                  <span>{formatMoney(factura.total - Number(factura.deposito_monto))}</span>
+                  <span>{pagado > 0 ? "Balance pendiente" : "Balance a pagar"}</span>
+                  <span className={pagado > 0 ? "text-amb" : ""}>
+                    {formatMoney(Math.max(0, saldo - Number(factura.deposito_monto || 0)))}
+                  </span>
                 </div>
               </>
             )
           )}
         </div>
+
+        {abonos.length > 0 && (
+          // Historial de pagos (pagos parciales, 24 dic 2026): cada pago con su fecha y método, y se
+          // puede corregir o borrar si se entró mal.
+          <div className="rounded-lg border border-border p-3 text-sm">
+            <p className="mb-1.5 text-xs uppercase tracking-wide text-muted">Pagos recibidos</p>
+            {abonos.map((a) =>
+              abonoEditando?.id === a.id ? (
+                <div key={a.id} className="flex flex-col gap-2 border-b border-border py-2 last:border-0">
+                  <div className="flex items-center gap-2">
+                    <input
+                      type="number"
+                      min="0"
+                      step="0.01"
+                      className="vc-input flex-1"
+                      value={abonoEditando.monto}
+                      onChange={(e) => setAbonoEditando({ ...abonoEditando, monto: Number(e.target.value) })}
+                    />
+                    <input
+                      type="date"
+                      className="vc-input flex-shrink-0"
+                      style={{ width: "auto" }}
+                      value={abonoEditando.fecha}
+                      onChange={(e) => setAbonoEditando({ ...abonoEditando, fecha: e.target.value })}
+                    />
+                  </div>
+                  <select
+                    className="vc-input"
+                    value={abonoEditando.metodo}
+                    onChange={(e) => setAbonoEditando({ ...abonoEditando, metodo: e.target.value })}
+                  >
+                    {METODOS_PAGO.map((m) => (
+                      <option key={m} value={m}>
+                        {m}
+                      </option>
+                    ))}
+                  </select>
+                  <div className="flex gap-2">
+                    <button className="vc-btn-primary" style={{ width: "auto" }} disabled={loading} onClick={guardarAbonoEditado}>
+                      {loading ? "..." : "Guardar"}
+                    </button>
+                    <button className="vc-btn-back" disabled={loading} onClick={() => setAbonoEditando(null)}>
+                      Cancelar
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div key={a.id} className="flex items-center justify-between gap-2 border-b border-border py-1.5 last:border-0">
+                  <span className="text-xs text-muted">
+                    {formatFecha(a.fecha)} · {a.metodo}
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <span className="font-medium text-teal">{formatMoney(Number(a.monto))}</span>
+                    {!modoAdmin && (
+                      <>
+                        <button
+                          type="button"
+                          className="no-imprimir text-muted hover:text-teal"
+                          title="Corregir este pago"
+                          onClick={() => setAbonoEditando({ ...a })}
+                        >
+                          <i className="ti ti-edit text-sm" />
+                        </button>
+                        <button
+                          type="button"
+                          className="no-imprimir text-muted hover:text-red"
+                          title="Borrar este pago"
+                          disabled={loading}
+                          onClick={() => borrarAbono(a.id)}
+                        >
+                          <i className="ti ti-trash text-sm" />
+                        </button>
+                      </>
+                    )}
+                  </span>
+                </div>
+              )
+            )}
+          </div>
+        )}
 
         {factura.metodo_pago && !editandoPago && (
           <div className="flex items-center justify-between gap-2 rounded-lg border border-teal/30 bg-teal/[.05] px-3 py-2 text-xs">
@@ -850,6 +1024,24 @@ export default function FacturaDetalle({
           // factura.
           <div className="flex flex-col gap-2 rounded-lg border border-teal/30 bg-teal/[.05] p-3 text-xs">
             <p className="text-xs uppercase tracking-wide text-muted">Corregir pago registrado</p>
+            {abonos.length === 0 && (
+            <div className="flex items-center gap-2">
+              <span className="flex-shrink-0 text-muted">Monto que pagó $</span>
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                className="vc-input flex-1"
+                value={montoPago}
+                onChange={(e) => setMontoPago(e.target.value)}
+              />
+            </div>
+            )}
+            {abonos.length === 0 && Number(montoPago) > 0 && Number(montoPago) < Number(factura.total) - 0.004 && (
+              <p className="text-amb">
+                Quedará pendiente {formatMoney(Number(factura.total) - Number(montoPago))} y la factura vuelve a estar por cobrar.
+              </p>
+            )}
             <div className="flex items-center gap-2">
               <select className="vc-input flex-1" value={metodoPago} onChange={(e) => setMetodoPago(e.target.value)}>
                 {METODOS_PAGO.map((m) => (
@@ -1137,8 +1329,15 @@ export default function FacturaDetalle({
             )}
 
             {!confirmandoPago ? (
-              <button className="vc-btn-primary" disabled={loading} onClick={() => setConfirmandoPago(true)}>
-                Registrar pago
+              <button
+                className="vc-btn-primary"
+                disabled={loading}
+                onClick={() => {
+                  setMontoPago(String(saldo));
+                  setConfirmandoPago(true);
+                }}
+              >
+                {parcial ? `Registrar pago del balance (${formatMoney(saldo)})` : "Registrar pago"}
               </button>
             ) : (
               <div className="flex flex-col gap-2">
@@ -1153,6 +1352,12 @@ export default function FacturaDetalle({
                     <span className="text-muted">Total que debía cobrar</span>
                     <span className="font-medium">{formatMoney(factura.total)}</span>
                   </div>
+                  {pagado > 0 && (
+                    <div className="flex justify-between py-0.5">
+                      <span className="text-muted">Ya pagado</span>
+                      <span className="font-medium text-teal">{formatMoney(pagado)}</span>
+                    </div>
+                  )}
                   {factura.retencion_pct > 0 && (
                     <div className="flex justify-between py-0.5">
                       <span className="text-amb">Retención ({factura.retencion_pct}%) que el cliente debía depositar</span>
@@ -1175,6 +1380,22 @@ export default function FacturaDetalle({
                       ajústala primero
                     </Link>
                     .
+                  </p>
+                )}
+                <div className="flex items-center gap-2 text-sm">
+                  <span className="flex-shrink-0 text-muted">¿Cuánto te pagó? $</span>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.01"
+                    className="vc-input flex-1"
+                    value={montoPago}
+                    onChange={(e) => setMontoPago(e.target.value)}
+                  />
+                </div>
+                {Number(montoPago) > 0 && Number(montoPago) < saldo - 0.004 && (
+                  <p className="text-xs text-amb">
+                    Pago parcial: la factura queda con {formatMoney(saldo - Number(montoPago))} pendiente para cobrarlo después.
                   </p>
                 )}
                 <div className="flex items-center gap-2">
@@ -1222,13 +1443,7 @@ export default function FacturaDetalle({
                     className="vc-btn-primary flex-shrink-0"
                     style={{ width: "auto" }}
                     disabled={loading}
-                    onClick={() =>
-                      actualizarEstado("pagada", {
-                        metodo_pago: metodoPago,
-                        fecha_pago: fechaPago,
-                        propina_monto: Number(propina) || 0,
-                      })
-                    }
+                    onClick={registrarPago}
                   >
                     {loading ? "..." : "Está correcto, confirmar"}
                   </button>

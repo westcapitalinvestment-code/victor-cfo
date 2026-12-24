@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import { createAdminClient } from "@/lib/supabase/admin";
+import { saldoDe } from "@/lib/factura-saldo";
 
 // Confirma de verdad un pago por ATH Móvil (Payment Button de Evertec) —
 // 28 sept 2026, pedido de Joel: QR que el cliente escanea y puede pagar por
@@ -28,7 +29,7 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
 
   const { data: factura, error: errorFactura } = await supabase
     .from("invoices")
-    .select("id, owner_id, total, estado, client_id, entity_id, business_entities(ath_movil_public_token)")
+    .select("id, owner_id, total, abonos, monto_pagado, estado, client_id, entity_id, business_entities(ath_movil_public_token)")
     .eq("id", params.id)
     .maybeSingle();
 
@@ -69,7 +70,8 @@ export async function POST(req: NextRequest, { params }: { params: { id: string 
   // distinto solo porque el ecommerceId es válido.
   const totalConfirmado = Number(data.total ?? 0);
   const totalFactura = Number(factura.total ?? 0);
-  if (Math.abs(totalConfirmado - totalFactura) > 0.01) {
+  // Pagos parciales: el botón de ATH cobra el balance pendiente; se acepta ese monto o el total.
+  if (Math.abs(totalConfirmado - totalFactura) > 0.01 && Math.abs(totalConfirmado - saldoDe(factura as any)) > 0.01) {
     return NextResponse.json(
       { error: `El monto confirmado por ATH Móvil ($${totalConfirmado.toFixed(2)}) no coincide con el de la factura ($${totalFactura.toFixed(2)}).` },
       { status: 400 }

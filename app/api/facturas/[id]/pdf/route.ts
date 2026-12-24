@@ -3,6 +3,7 @@ import { PDFDocument, StandardFonts, rgb, PDFName, PDFString } from "pdf-lib";
 import { createAdminClient } from "@/lib/supabase/admin";
 import { descargarBytesR2 } from "@/lib/r2";
 import { formatMoney, formatFecha } from "@/lib/format";
+import { pagadoDe, saldoDe } from "@/lib/factura-saldo";
 
 // Genera el PDF de una factura al vuelo (no se guarda nada — se arma cada
 // vez que se pide). Esta ruta es PÚBLICA a propósito: el id de la factura
@@ -33,7 +34,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   const { data: factura, error } = await supabase
     .from("invoices")
     .select(
-      "id, owner_id, numero, subtotal, ivu_pct, ivu_monto, retencion_pct, retencion_monto, total, deposito_monto, estado, fecha_emision, fecha_vencimiento, metodo_pago, fecha_pago, notas, metodos_cobro_aceptados, clients(name, email, telefono, tax_id), business_entities(name, ein, municipio, phone, address, zip, invoice_footer, logo_r2_key, ivu_applies, brand_color, stripe_connect_charges_enabled)"
+      "id, owner_id, numero, subtotal, ivu_pct, ivu_monto, retencion_pct, retencion_monto, total, deposito_monto, abonos, monto_pagado, estado, fecha_emision, fecha_vencimiento, metodo_pago, fecha_pago, notas, metodos_cobro_aceptados, clients(name, email, telefono, tax_id), business_entities(name, ein, municipio, phone, address, zip, invoice_footer, logo_r2_key, ivu_applies, brand_color, stripe_connect_charges_enabled)"
     )
     .eq("id", params.id)
     .maybeSingle();
@@ -257,7 +258,10 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   // como si todavía se debiera — eso confundía. La ruptura de depósito solo
   // aplica mientras la factura sigue sin pagar del todo.
   const estaPagada = factura.estado === "pagada";
-  const tieneDeposito = !estaPagada && Number(factura.deposito_monto) > 0;
+  // Pagos parciales (24 dic 2026): lo ya pagado se resta igual que un depósito.
+  const pagadoParcial = estaPagada ? 0 : pagadoDe(factura as any);
+  const tieneDeposito = !estaPagada && (Number(factura.deposito_monto) > 0 || pagadoParcial > 0);
+  const balancePendiente = Math.max(0, saldoDe(factura as any) - Number(factura.deposito_monto || 0));
   yDer -= 8;
   textoDerecha(estaPagada ? "PAGADA — BALANCE" : tieneDeposito ? "BALANCE A PAGAR" : "TOTAL A PAGAR", width - margin, yDer, {
     f: bold,
@@ -266,7 +270,7 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
   });
   yDer -= 22;
   textoDerecha(
-    formatMoney(estaPagada ? 0 : tieneDeposito ? Number(factura.total) - Number(factura.deposito_monto) : Number(factura.total)),
+    formatMoney(estaPagada ? 0 : tieneDeposito ? balancePendiente : Number(factura.total)),
     width - margin,
     yDer,
     { f: bold, size: 22, color: estaPagada ? teal : marca }
@@ -370,14 +374,15 @@ export async function GET(req: NextRequest, { params }: { params: { id: string }
     page.drawLine({ start: { x: colPrecio - 10, y: y + 10 }, end: { x: width - margin, y: y + 10 }, thickness: 1, color: lineaGris });
     y -= 4;
     filaTotales("BALANCE", formatMoney(0), { bold: true, color: teal });
-  } else if (Number(factura.deposito_monto) > 0) {
+  } else if (tieneDeposito) {
     // Depósito ya recibido (2 sept 2026, pedido de Joel) — se resta del
     // total para mostrar el balance real pendiente de cobro, mientras la
-    // factura sigue sin pagarse del todo.
-    filaTotales("Depósito recibido", `-${formatMoney(Number(factura.deposito_monto))}`);
+    // factura sigue sin pagarse del todo. Los pagos parciales (24 dic 2026) igual.
+    if (Number(factura.deposito_monto) > 0) filaTotales("Depósito recibido", `-${formatMoney(Number(factura.deposito_monto))}`);
+    if (pagadoParcial > 0) filaTotales("Pagado", `-${formatMoney(pagadoParcial)}`, { color: teal });
     page.drawLine({ start: { x: colPrecio - 10, y: y + 10 }, end: { x: width - margin, y: y + 10 }, thickness: 1, color: lineaGris });
     y -= 4;
-    filaTotales("BALANCE A PAGAR", formatMoney(Number(factura.total) - Number(factura.deposito_monto)), { bold: true, color: marca });
+    filaTotales("BALANCE A PAGAR", formatMoney(balancePendiente), { bold: true, color: marca });
   }
 
   y -= 15;
