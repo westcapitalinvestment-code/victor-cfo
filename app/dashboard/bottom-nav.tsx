@@ -61,6 +61,8 @@ const TAB_CONFIG = { href: "/dashboard/config", label: "Config", icon: "ti-setti
 // módulo real de Admin/Secretaria. Se mudó a su propio ícono aquí, oculto
 // para cualquiera que no sea el founder (2 sept 2026, pedido de Joel).
 const TAB_CFO = { href: "/dashboard/cfo", label: "CFO", icon: "ti-crown" };
+// Brújula Económica (27 dic 2026): solo el founder mientras la prueba.
+const TAB_BRUJULA = { href: "/dashboard/brujula", label: "Brújula", icon: "ti-compass" };
 // Ventas (13 oct 2026, pedido de Joel): vendedores, socios y contables. Solo
 // founder, penúltimo tab (justo antes de CFO).
 const TAB_VENTAS = { href: "/dashboard/ventas", label: "Ventas", icon: "ti-briefcase" };
@@ -125,6 +127,7 @@ export default function BottomNav({ esFounder = false, mostrarTrading = false, t
         {(esFounder || mostrarTrading) && <NavLink tab={TAB_TRADING} active={isActive(TAB_TRADING.href)} />}
         <NavLink tab={TAB_CONFIG} active={isActive(TAB_CONFIG.href)} />
         {esFounder && <NavLink tab={TAB_VENTAS}active={isActive(TAB_VENTAS.href)} />}
+        {esFounder && <NavLink tab={TAB_BRUJULA} active={isActive(TAB_BRUJULA.href)} />}
         {esFounder && <NavLink tab={TAB_CFO} active={isActive(TAB_CFO.href)} />}
       </div>
     </div>

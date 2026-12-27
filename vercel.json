@@ -91,6 +91,10 @@
     {
       "path": "/api/cron/vip-md-gracia",
       "schedule": "25 13 * * *"
+    },
+    {
+      "path": "/api/cron/brujula",
+      "schedule": "45 14 * * *"
     }
   ]
 }
