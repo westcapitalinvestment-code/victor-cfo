@@ -92,6 +92,16 @@ const HERRAMIENTA_EXTRAER = {
             type: "string" as const,
             description: "Período que cubre el estado, tal como aparece impreso (ej. '08/09/2026 - 09/08/2026').",
           },
+          // 1 ene 2027 — para que VICTOR avise vencimientos y atrasos
+          // (lib/victor/cfo-finanzas.ts).
+          fecha_vencimiento: {
+            type: "string" as const,
+            description: "'Payment Due Date' / fecha de vencimiento del pago, en formato YYYY-MM-DD.",
+          },
+          monto_vencido: {
+            type: "number" as const,
+            description: "'Past Due Amount' / cantidad vencida o atrasada, si el estado la muestra (0 si dice que no hay atraso).",
+          },
         },
       },
     },
@@ -204,7 +214,7 @@ export async function POST(req: NextRequest) {
 
     const input = toolUse.input as {
       transacciones?: unknown[];
-      resumen_estado?: { apr?: string; balance_nuevo?: number; pago_minimo?: number; limite_credito?: number; periodo?: string };
+      resumen_estado?: { apr?: string; balance_nuevo?: number; pago_minimo?: number; limite_credito?: number; periodo?: string; fecha_vencimiento?: string; monto_vencido?: number };
     };
     const crudas = Array.isArray(input.transacciones) ? input.transacciones : [];
 
@@ -236,13 +246,15 @@ export async function POST(req: NextRequest) {
     // reportó de verdad — nunca inventamos ceros ni strings vacíos).
     const resumen = input.resumen_estado;
     const metadata =
-      resumen && (resumen.apr || resumen.balance_nuevo != null || resumen.pago_minimo != null || resumen.limite_credito != null || resumen.periodo)
+      resumen && (resumen.apr || resumen.balance_nuevo != null || resumen.pago_minimo != null || resumen.limite_credito != null || resumen.periodo || resumen.fecha_vencimiento || resumen.monto_vencido != null)
         ? {
             ...(resumen.apr ? { apr: resumen.apr } : {}),
             ...(resumen.balance_nuevo != null ? { balance_nuevo: resumen.balance_nuevo } : {}),
             ...(resumen.pago_minimo != null ? { pago_minimo: resumen.pago_minimo } : {}),
             ...(resumen.limite_credito != null ? { limite_credito: resumen.limite_credito } : {}),
             ...(resumen.periodo ? { periodo: resumen.periodo } : {}),
+            ...(resumen.fecha_vencimiento && /^\d{4}-\d{2}-\d{2}$/.test(resumen.fecha_vencimiento) ? { fecha_vencimiento: resumen.fecha_vencimiento } : {}),
+            ...(resumen.monto_vencido != null ? { monto_vencido: resumen.monto_vencido } : {}),
           }
         : null;
 

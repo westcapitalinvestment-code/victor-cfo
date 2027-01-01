@@ -206,7 +206,9 @@ export async function GET(req: NextRequest) {
   if (totalTransferencia > 0) filaTabla("Transferencias internas (no afectan neto)", formatMoney(totalTransferencia), { color: gris });
   filaTabla("Neto (ingresos - gastos)", formatMoney(neto), { bold: true, color: neto >= 0 ? teal : rojo });
 
-  encabezadoSeccion("Gastos deducibles por categoría");
+  // 1 ene 2027 (Joel): el reporte personal decía "Gastos deducibles" cuando
+  // casi todo es personal. Solo el de una entidad habla de línea fiscal.
+  encabezadoSeccion(entityId ? "Gastos por categoría (con su línea fiscal cuando aplica)" : "Gastos por categoría");
   if (gastosPorCategoria.length === 0) filaTabla("No hay gastos en este período.", "");
   for (const c of gastosPorCategoria) {
     filaTabla(`${c.nombre}${c.linea ? ` — ${c.linea}` : ""} (${c.count})`, formatMoney(c.total));

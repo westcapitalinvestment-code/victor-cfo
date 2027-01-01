@@ -31,6 +31,7 @@ import {
   type FilaReglas,
 } from "@/lib/trading-bloqueos";
 import { aplicarPendientes, guardarReglas, listarPendientes, textoValor } from "@/lib/trading-reglas-server";
+import { CFO_TOOLS, CFO_TOOL_NAMES, executeCfoTool } from "@/lib/victor/cfo-finanzas";
 
 // ---------- Cambios de reglas de trading desde el chat (22 nov 2026) ----------
 const DIA_NUM: Record<string, number> = { domingo: 0, lunes: 1, martes: 2, "miércoles": 3, miercoles: 3, jueves: 4, viernes: 5, "sábado": 6, sabado: 6 };
@@ -1609,6 +1610,9 @@ export const VICTOR_TOOLS: Anthropic.Tool[] = [
       required: ["frecuencia", "tipo_pago", "tarifa"],
     },
   },
+  // Deudas reales, flujo de caja, gastos personales en el negocio y "Mi plan"
+  // (1 ene 2027) — ver lib/victor/cfo-finanzas.ts.
+  ...CFO_TOOLS,
 ];
 
 type ToolResult = { ok: boolean; message: string };
@@ -2204,6 +2208,7 @@ export async function executeVictorTool(
   toolName: string,
   input: Record<string, unknown>
 ): Promise<ToolResult> {
+  if (CFO_TOOL_NAMES.has(toolName)) return executeCfoTool(supabase, ownerId, toolName, input);
   switch (toolName) {
     case "crear_meta": {
       const nombre = String(input.nombre ?? "").trim();

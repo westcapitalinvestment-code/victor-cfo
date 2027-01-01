@@ -12,6 +12,7 @@ import { usePathname } from "next/navigation";
 const TABS_PERSONAL = [
   { href: "/dashboard", label: "Inicio", icon: "ti-home" },
   { href: "/dashboard/metas", label: "Metas", icon: "ti-target" },
+  { href: "/dashboard/mi-plan", label: "Mi plan", icon: "ti-map-2" },
   { href: "/dashboard/documentos", label: "Documentos", icon: "ti-file-text" },
   { href: "/dashboard/gastos", label: "Transacciones", icon: "ti-chart-bar" },
   { href: "/dashboard/cuentas", label: "Cuentas", icon: "ti-credit-card" },

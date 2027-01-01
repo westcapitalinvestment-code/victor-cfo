@@ -122,10 +122,10 @@ export default function DeudasPage() {
         <div className="vc-card text-center">
           <p className="mb-1 text-sm font-medium">Esto lo hace VICTOR por ti</p>
           <p className="mb-4 text-xs text-muted">
-            En tu plan, pídele a VICTOR en el chat que arme tu plan para pagar deudas (bola de nieve) con tus tarjetas y préstamos.
+            En tu plan, VICTOR ve tus tarjetas y préstamos, te avisa vencimientos y atrasos, y arma contigo el orden de pago. Lo ves en Mi plan.
           </p>
-          <button className="vc-btn-primary" onClick={() => router.push("/dashboard")}>
-            Volver a Inicio
+          <button className="vc-btn-primary" onClick={() => router.push("/dashboard/mi-plan")}>
+            Ver Mi plan
           </button>
         </div>
       </div>
